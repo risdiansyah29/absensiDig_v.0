@@ -55,6 +55,18 @@ export function translateSupabaseError(error, fallback = 'Terjadi kendala saat m
   }
 
   // Auth & Edge Function messages
+  const normalizedCode = String(code).toLowerCase();
+  if (
+    normalizedCode.includes('captcha') ||
+    combined.includes('captcha') ||
+    combined.includes('turnstile') ||
+    combined.includes('timeout-or-duplicate') ||
+    combined.includes('invalid-input-response') ||
+    combined.includes('missing-input-response') ||
+    combined.includes('captcha verification')
+  ) {
+    return 'Verifikasi keamanan gagal. Silakan coba lagi.';
+  }
   if (combined.includes('invalid login credentials')) {
     return 'Email atau kata sandi yang Anda masukkan salah.';
   }

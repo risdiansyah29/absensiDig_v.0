@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -17,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { LOGIN_ROLE_CARDS, getRoleConfig } from '../constants/schoolConfig';
 import BinekasLogo from '../components/BinekasLogo';
+import TurnstileWidget from '../components/TurnstileWidget';
 
 // Akun demo sementara untuk semua 5 peran (hanya di halaman login)
 const DEMO_ACCOUNTS_BY_ROLE = {
@@ -46,21 +47,88 @@ export default function LoginPage({ onNotify }) {
   const [selectedRoleId, setSelectedRoleId] = useState('');
   const [showForgotHelp, setShowForgotHelp] = useState(false);
 
+  const turnstileRef = useRef(null);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaStatus, setCaptchaStatus] = useState('idle');
+  const [captchaError, setCaptchaError] = useState('');
+
+  const resetCaptcha = useCallback((nextStatus = 'idle', nextError = '') => {
+    setCaptchaToken('');
+    setCaptchaStatus(nextStatus);
+    setCaptchaError(nextError);
+    turnstileRef.current?.reset();
+  }, []);
+
+  const handleCaptchaSuccess = useCallback((token) => {
+    setCaptchaToken(token);
+    setCaptchaStatus('verified');
+    setCaptchaError('');
+  }, []);
+
+  const handleCaptchaError = useCallback((code) => {
+    setCaptchaToken('');
+    setCaptchaStatus('error');
+    if (code === 'script-load-failed') {
+      setCaptchaError(
+        'Skrip verifikasi keamanan tidak dapat dimuat. Periksa koneksi jaringan atau pemblokir iklan, lalu coba lagi.'
+      );
+      return;
+    }
+    if (code === 'unsupported') {
+      setCaptchaError(
+        'Peramban Anda belum mendukung verifikasi keamanan ini. Gunakan peramban versi terbaru.'
+      );
+      return;
+    }
+    setCaptchaError('');
+  }, []);
+
+  const handleCaptchaExpire = useCallback(() => {
+    setCaptchaToken('');
+    setCaptchaStatus('expired');
+    setCaptchaError('');
+  }, []);
+
+  const handleCaptchaRetry = useCallback(() => {
+    setCaptchaToken('');
+    setCaptchaStatus('idle');
+    setCaptchaError('');
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isConfigured || submitting) return;
 
+    if (!captchaToken) {
+      const msg = 'Verifikasi keamanan gagal. Silakan coba lagi.';
+      setCaptchaStatus('error');
+      setCaptchaError(msg);
+      setAuthError(msg);
+      return;
+    }
+
     setSubmitting(true);
-    const res = await signIn({ email, password, expectedRole: selectedRoleId });
+    const res = await signIn({
+      email,
+      password,
+      expectedRole: selectedRoleId,
+      captchaToken
+    });
     setSubmitting(false);
 
-    if (res.ok && res.profile) {
+    if (res?.ok && res.profile) {
       const roleCfg = getRoleConfig(res.profile.role);
       onNotify?.(
         'success',
         `Selamat Datang, ${res.profile.full_name}`,
         `Masuk sebagai ${roleCfg.label} (${res.profile.unit || 'Sekolah Binekas'}).`
       );
+      return;
+    }
+
+    // Token Turnstile sekali pakai: reset widget tanpa menghapus email, sandi, atau authError.
+    if (!res?.ok || res?.resetCaptcha) {
+      resetCaptcha('idle', '');
     }
   };
 
@@ -257,11 +325,30 @@ export default function LoginPage({ onNotify }) {
                 </div>
               )}
 
+              {/* Widget Verifikasi Keamanan (Cloudflare Turnstile) */}
+              <div className="pt-1">
+                <TurnstileWidget
+                  ref={turnstileRef}
+                  status={captchaStatus}
+                  errorMessage={captchaError}
+                  onSuccess={handleCaptchaSuccess}
+                  onError={handleCaptchaError}
+                  onExpire={handleCaptchaExpire}
+                  onRetry={handleCaptchaRetry}
+                  className="-mx-4 sm:mx-0"
+                />
+              </div>
+
               {/* Tombol Masuk Utama */}
               <button
                 type="submit"
-                disabled={!isConfigured || submitting}
-                className="w-full py-3.5 px-5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-[0.99] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] focus-visible:ring-offset-2"
+                disabled={!isConfigured || submitting || !captchaToken}
+                aria-describedby={
+                  isConfigured && !submitting && !captchaToken
+                    ? 'login-captcha-hint'
+                    : undefined
+                }
+                className="w-full py-3.5 px-5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-800 dark:disabled:text-[#94A3B8] disabled:cursor-not-allowed active:scale-[0.99] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#111827]"
               >
                 {submitting ? (
                   <>
@@ -275,6 +362,11 @@ export default function LoginPage({ onNotify }) {
                   </>
                 )}
               </button>
+              {isConfigured && !submitting && !captchaToken && (
+                <span id="login-captcha-hint" className="sr-only">
+                  Selesaikan verifikasi keamanan di atas untuk mengaktifkan tombol masuk.
+                </span>
+              )}
             </form>
 
             {/* Panel Pilihan Peran Pengguna (5 Peran) */}

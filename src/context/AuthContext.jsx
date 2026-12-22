@@ -8,6 +8,10 @@ import { getRoleConfig } from '../constants/schoolConfig';
 import { translateSupabaseError } from '../services/errorTranslator';
 
 const AuthContext = createContext(null);
+const TURNSTILE_VERIFY_MODE = (import.meta.env.VITE_TURNSTILE_VERIFY_MODE || 'supabase')
+  .trim()
+  .toLowerCase();
+const CAPTCHA_FAILED_MESSAGE = 'Verifikasi keamanan gagal. Silakan coba lagi.';
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -178,7 +182,7 @@ export function AuthProvider({ children }) {
   }, [loadUserProfile]);
 
   const signIn = useCallback(
-    async ({ email, password, expectedRole = '' }) => {
+    async ({ email, password, expectedRole = '', captchaToken = '' }) => {
       if (!supabase) {
         const msg = 'Konfigurasi Supabase (.env) belum diisi.';
         setAuthError(msg);
@@ -192,24 +196,60 @@ export function AuthProvider({ children }) {
         return { ok: false, error: msg };
       }
 
+      const cleanCaptchaToken = String(captchaToken || '').trim();
+      if (!cleanCaptchaToken) {
+        setAuthError(CAPTCHA_FAILED_MESSAGE);
+        return { ok: false, error: CAPTCHA_FAILED_MESSAGE, resetCaptcha: true };
+      }
+
       setAuthError('');
       lastLoadErrorRef.current = '';
       signingInRef.current = true;
       try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password
-        });
+        let data;
+        let error;
+
+        if (TURNSTILE_VERIFY_MODE === 'edge_function') {
+          const { data: fnData, error: fnError } = await supabase.functions.invoke(
+            'verify-turnstile',
+            {
+              body: { token: cleanCaptchaToken }
+            }
+          );
+
+          if (fnError || !fnData?.ok) {
+            const msg = fnData?.error || CAPTCHA_FAILED_MESSAGE;
+            setAuthError(msg);
+            return { ok: false, error: msg, resetCaptcha: true };
+          }
+
+          ({ data, error } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password
+          }));
+        } else {
+          ({ data, error } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+            options: {
+              captchaToken: cleanCaptchaToken
+            }
+          }));
+        }
 
         if (error) {
           const friendly = translateSupabaseError(error, 'Email atau kata sandi tidak sesuai.');
           setAuthError(friendly);
-          return { ok: false, error: friendly };
+          return { ok: false, error: friendly, resetCaptcha: true };
         }
 
         const loadedProfile = await loadUserProfile(data.session);
         if (!loadedProfile) {
-          return { ok: false, error: lastLoadErrorRef.current || 'Gagal memuat profil akun.' };
+          return {
+            ok: false,
+            error: lastLoadErrorRef.current || 'Gagal memuat profil akun.',
+            resetCaptcha: true
+          };
         }
 
         if (expectedRole && loadedProfile.role !== expectedRole) {
@@ -222,10 +262,17 @@ export function AuthProvider({ children }) {
           setAssignedClasses([]);
           setLinkedChildren([]);
           setAuthError(mismatchMsg);
-          return { ok: false, error: mismatchMsg };
+          return { ok: false, error: mismatchMsg, resetCaptcha: true };
         }
 
         return { ok: true, session: data.session, profile: loadedProfile };
+      } catch (err) {
+        const msg = translateSupabaseError(
+          err,
+          'Gagal menghubungi server autentikasi. Silakan coba lagi.'
+        );
+        setAuthError(msg);
+        return { ok: false, error: msg, resetCaptcha: true };
       } finally {
         signingInRef.current = false;
       }
