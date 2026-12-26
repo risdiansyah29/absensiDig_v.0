@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { m } from 'motion/react';
 import {
   Users,
   UserCheck,
@@ -27,6 +28,8 @@ import {
   deleteUserAccount
 } from '../services/userManagementService';
 import { translateSupabaseError } from '../services/errorTranslator';
+import { AnimatedModal, AnimatedNumber } from '../components/motion';
+import { buttonHover, buttonTap, cardHover, fadeInUp, staggerContainer, staggerItem } from '../lib/motion';
 
 const OFFICIAL_CLASS_TEACHERS = {
   '1 Gumujeng': { homeroom: 'Bu Nunik', phone: '08997121538', team: 'Bu Bilqis (085864585343), Bu Isma (085871270275)' },
@@ -101,6 +104,14 @@ export default function TeacherManagementModule() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const lastEditingUserRef = useRef(null);
+  if (isModalOpen) lastEditingUserRef.current = editingUser;
+  const renderedEditingUser = isModalOpen ? editingUser : lastEditingUserRef.current;
+
+  const lastDeleteTargetRef = useRef(null);
+  if (deleteTarget) lastDeleteTargetRef.current = deleteTarget;
+  const activeDeleteTarget = deleteTarget || lastDeleteTargetRef.current;
+
   const loadDirectory = useCallback(async () => {
     if (!currentRole.canManageUsers) return;
     setLoading(true);
@@ -117,20 +128,6 @@ export default function TeacherManagementModule() {
   useEffect(() => {
     loadDirectory();
   }, [loadDirectory]);
-
-  useEffect(() => {
-    if (!isModalOpen && !deleteTarget) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key !== 'Escape') return;
-      if (deleteTarget && !deleting) {
-        setDeleteTarget(null);
-      } else if (isModalOpen && !saving) {
-        closeModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isModalOpen, saving, deleteTarget, deleting]);
 
   const visibleUsers = useMemo(
     () => users.filter((u) => LOGIN_ROLE_IDS.includes(u.role)),
@@ -390,7 +387,12 @@ export default function TeacherManagementModule() {
 
   return (
     <div className="space-y-5">
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-[#0099A8]/12 text-[#007E8B] border border-[#0099A8]/25">
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -406,47 +408,76 @@ export default function TeacherManagementModule() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
+          <m.button
             type="button"
+            data-motion-button="true"
+            whileHover={buttonHover}
+            whileTap={buttonTap}
             onClick={openCreateModal}
             className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#006F7A] hover:bg-[#005B64] text-white font-bold text-xs sm:text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Tambah Akun Baru</span>
-          </button>
+          </m.button>
         </div>
-      </section>
+      </m.section>
 
       {/* 4 Kartu KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <m.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+      >
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Total Akun Terdaftar</p>
           <p className="font-display text-2xl font-extrabold text-[#1E293B] mt-1 tabular-nums">
-            {kpi.total}
+            <AnimatedNumber value={kpi.total} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Akun Aktif</p>
           <p className="font-display text-2xl font-extrabold text-[#3F6B0B] mt-1 tabular-nums">
-            {kpi.activeCount}
+            <AnimatedNumber value={kpi.activeCount} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Tim Kelas / Wali Kelas</p>
           <p className="font-display text-2xl font-extrabold text-[#0369A1] mt-1 tabular-nums">
-            {kpi.teacherCount}
+            <AnimatedNumber value={kpi.teacherCount} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Akun Nonaktif</p>
           <p className="font-display text-2xl font-extrabold text-[#B54708] mt-1 tabular-nums">
-            {kpi.inactiveCount}
+            <AnimatedNumber value={kpi.inactiveCount} />
           </p>
-        </div>
-      </div>
+        </m.div>
+      </m.div>
 
       {/* Toolbar Filter */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3"
+      >
         <div className="md:col-span-6">
           <label htmlFor="user-search" className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
             Cari Nama / Email / NIP
@@ -498,10 +529,15 @@ export default function TeacherManagementModule() {
             <option value="nonaktif">Nonaktif</option>
           </select>
         </div>
-      </section>
+      </m.section>
 
       {/* Tabel Pengguna */}
-      <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+      >
         {loading ? (
           <div className="p-10 flex flex-col items-center gap-2 text-slate-500">
             <Loader2 className="w-6 h-6 animate-spin text-[#0099A8]" aria-hidden="true" />
@@ -654,10 +690,15 @@ export default function TeacherManagementModule() {
             </table>
           </div>
         )}
-      </section>
+      </m.section>
 
       {/* Daftar Guru & Akses Kelas Resmi (15 Kelas SD Binekas) */}
-      <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+      >
         <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base sm:text-lg font-extrabold text-[#1E293B]">
@@ -739,35 +780,30 @@ export default function TeacherManagementModule() {
             </tbody>
           </table>
         </div>
-      </section>
+      </m.section>
 
       {/* Modal Tambah / Edit Akun */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="user-modal-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-xl w-full max-h-[92dvh] overflow-y-auto"
-          >
+      <AnimatedModal
+        isOpen={isModalOpen}
+        onClose={closeModal}
+        disableClose={saving}
+        ariaLabelledBy="user-modal-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-xl w-full max-h-[92dvh] overflow-y-auto"
+      >
             <div className="flex items-start justify-between gap-3 p-5 border-b border-slate-100">
               <div>
                 <h2 id="user-modal-title" className="font-display text-lg font-extrabold text-[#1E293B]">
-                  {editingUser ? `Edit Akun: ${editingUser.full_name}` : 'Buat Akun Pengguna Baru'}
+                  {renderedEditingUser ? `Edit Akun: ${renderedEditingUser.full_name}` : 'Buat Akun Pengguna Baru'}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {editingUser
+                  {renderedEditingUser
                     ? 'Perbarui peran, unit, serta penugasan kelas/anak.'
                     : 'Membuat akun pengguna baru beserta hak akses peran sekolah.'}
                 </p>
               </div>
               <button
                 type="button"
+                disabled={saving}
                 onClick={closeModal}
                 aria-label="Tutup modal"
                 className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 cursor-pointer"
@@ -796,7 +832,7 @@ export default function TeacherManagementModule() {
                 )}
               </div>
 
-              {!editingUser && (
+              {!renderedEditingUser && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="u-email" className="block text-xs font-bold text-[#1E293B] mb-1">
@@ -832,7 +868,7 @@ export default function TeacherManagementModule() {
                 </div>
               )}
 
-              {editingUser && (
+              {renderedEditingUser && (
                 <div>
                   <label htmlFor="u-new-pass" className="block text-xs font-bold text-[#1E293B] mb-1">
                     Kata Sandi Baru (Opsional, min. 8 kar.)
@@ -1043,6 +1079,7 @@ export default function TeacherManagementModule() {
               <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={closeModal}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
@@ -1054,28 +1091,22 @@ export default function TeacherManagementModule() {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                  <span>{editingUser ? 'Simpan Perubahan' : 'Buat Akun'}</span>
+                  <span>{renderedEditingUser ? 'Simpan Perubahan' : 'Buat Akun'}</span>
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AnimatedModal>
 
       {/* Modal Konfirmasi Hapus Akun */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="user-delete-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4"
-          >
+      <AnimatedModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        disableClose={deleting}
+        ariaLabelledBy="user-delete-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4"
+      >
+        {activeDeleteTarget && (
+          <>
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#E31E24]/12 text-[#B91C1C] flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" aria-hidden="true" />
@@ -1091,10 +1122,10 @@ export default function TeacherManagementModule() {
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-1 text-xs">
-              <p className="font-bold text-[#1E293B] text-sm">{deleteTarget.full_name}</p>
-              <p className="text-slate-600">{deleteTarget.email}</p>
+              <p className="font-bold text-[#1E293B] text-sm">{activeDeleteTarget.full_name}</p>
+              <p className="text-slate-600">{activeDeleteTarget.email}</p>
               <p className="text-slate-500">
-                Peran: <span className="font-bold">{getRoleConfig(deleteTarget.role).label}</span>
+                Peran: <span className="font-bold">{getRoleConfig(activeDeleteTarget.role).label}</span>
               </p>
             </div>
 
@@ -1126,9 +1157,9 @@ export default function TeacherManagementModule() {
                 <span>Hapus Akun</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </div>
   );
 }

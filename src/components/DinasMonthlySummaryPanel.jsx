@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { m } from 'motion/react';
 import { BarChart3, CalendarRange, CheckCircle2, FileSpreadsheet, Users } from 'lucide-react';
 import rekapDinasSummaries from '../data/rekapDinasSummaries.json';
 import { ACADEMIC_YEAR_OPTIONS, SEMESTER_OPTIONS } from '../constants/schoolConfig';
 import { useSchool } from '../context/SchoolContext';
+import { AnimatedNumber } from './motion';
+import { EASE_SMOOTH, cardHover, fadeInUp, staggerContainer, staggerItem } from '../lib/motion';
 
 const MONTH_ORDER_ACADEMIC = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
 
@@ -120,7 +123,12 @@ export default function DinasMonthlySummaryPanel({ title = 'Rekap Kehadiran Bula
   }
 
   return (
-    <section className="no-print bg-white rounded-2xl border border-slate-200 overflow-hidden space-y-5 p-5 sm:p-6">
+    <m.section
+      variants={fadeInUp}
+      initial="hidden"
+      animate="visible"
+      className="no-print bg-white rounded-2xl border border-slate-200 overflow-hidden space-y-5 p-5 sm:p-6"
+    >
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0099A8]/10 text-[#006F7A] border border-[#0099A8]/25">
@@ -204,45 +212,70 @@ export default function DinasMonthlySummaryPanel({ title = 'Rekap Kehadiran Bula
       </div>
 
       {/* KPI Ringkas */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+      <m.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+      >
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5"
+        >
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Rata-rata Kehadiran
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[#006F7A] tabular-nums flex items-center gap-1.5">
             <CheckCircle2 className="w-5 h-5 text-[#76BC21]" aria-hidden="true" />
-            <span>{kpi.avgPct}%</span>
+            <span>
+              <AnimatedNumber value={Number(kpi.avgPct)} decimals={2} suffix="%" />
+            </span>
           </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5"
+        >
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Total Sakit
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[#B91C1C] tabular-nums">
-            {kpi.totalSakit}
+            <AnimatedNumber value={kpi.totalSakit} />
           </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5"
+        >
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Total Izin
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[#0369A1] tabular-nums">
-            {kpi.totalIzin}
+            <AnimatedNumber value={kpi.totalIzin} />
           </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5"
+        >
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Total Alpa • Kelas
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-slate-800 tabular-nums flex items-center gap-2">
-            <span className="text-[#991B1B]">{kpi.totalAlpa}</span>
+            <span className="text-[#991B1B]">
+              <AnimatedNumber value={kpi.totalAlpa} />
+            </span>
             <span className="text-xs font-semibold text-slate-500 flex items-center gap-1">
               <Users className="w-3.5 h-3.5" aria-hidden="true" />
               {kpi.totalClasses} kelas
             </span>
           </p>
-        </div>
-      </div>
+        </m.div>
+      </m.div>
 
       {/* Grafik Batang Kehadiran Per Bulan */}
       {monthlyChartData.length > 0 && (
@@ -257,24 +290,26 @@ export default function DinasMonthlySummaryPanel({ title = 'Rekap Kehadiran Bula
             </span>
           </div>
           <div className="space-y-2.5">
-            {monthlyChartData.map((m) => (
-              <div key={m.key} className="grid grid-cols-12 items-center gap-2 text-xs">
+            {monthlyChartData.map((item) => (
+              <div key={item.key} className="grid grid-cols-12 items-center gap-2 text-xs">
                 <div className="col-span-4 sm:col-span-3 font-bold text-slate-700 truncate">
-                  {m.monthName} {m.year}{' '}
+                  {item.monthName} {item.year}{' '}
                   <span className="text-[10px] font-semibold text-slate-400">
-                    (S{m.semester})
+                    (S{item.semester})
                   </span>
                 </div>
                 <div className="col-span-5 sm:col-span-6 bg-slate-200/80 rounded-full h-3 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#0099A8] to-[#76BC21]"
-                    style={{ width: `${Math.min(100, Math.max(0, m.avgPct))}%` }}
+                  <m.div
+                    className="h-full rounded-full bg-gradient-to-r from-[#0099A8] to-[#76BC21] origin-left"
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: Math.min(1, Math.max(0, item.avgPct / 100)) }}
+                    transition={{ duration: 0.4, ease: EASE_SMOOTH }}
                   />
                 </div>
                 <div className="col-span-3 text-right font-bold text-slate-800 tabular-nums">
-                  {m.avgPct}%{' '}
+                  {item.avgPct}%{' '}
                   <span className="hidden md:inline text-[10px] font-normal text-slate-500">
-                    (S:{m.sakit} I:{m.izin} A:{m.alpa})
+                    (S:{item.sakit} I:{item.izin} A:{item.alpa})
                   </span>
                 </div>
               </div>
@@ -335,6 +370,6 @@ export default function DinasMonthlySummaryPanel({ title = 'Rekap Kehadiran Bula
           </table>
         </div>
       )}
-    </section>
+    </m.section>
   );
 }

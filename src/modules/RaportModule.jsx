@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import {
   Printer,
   Download,
@@ -40,6 +41,17 @@ import ClassSearchFilterBar from '../components/ClassSearchFilterBar';
 import UksHealthPanel from '../components/UksHealthPanel';
 import BinekasLogo from '../components/BinekasLogo';
 import DinasMonthlySummaryPanel from '../components/DinasMonthlySummaryPanel';
+import { AnimatedNumber } from '../components/motion';
+import {
+  EASE_SMOOTH,
+  SPRING_NAV,
+  buttonHover,
+  buttonTap,
+  cardHover,
+  fadeInUp,
+  staggerContainer,
+  staggerItem
+} from '../lib/motion';
 
 function getAttendanceBadgeMeta(pct) {
   if (pct >= 90) {
@@ -64,16 +76,44 @@ function getAttendanceBadgeMeta(pct) {
 }
 
 function buildTeacherRemark(row) {
+  const recorded = Number(row.total_recorded_days || 0);
+  const pct = Number(row.attendance_rate_pct ?? 100);
+  if (recorded === 0) {
+    return 'Belum ada catatan presensi yang terekam pada periode bulan ini.';
+  }
   if ((row.alpa_count || 0) > 0) {
     return `Terdapat ${row.alpa_count} hari ketidakhadiran tanpa keterangan. Wali kelas mendorong koordinasi aktif bersama orang tua agar kehadiran ananda tetap terjaga dengan baik.`;
   }
   if ((row.terlambat_count || 0) >= 3) {
     return `Ananda tercatat ${row.terlambat_count} kali keterlambatan (${row.total_late_minutes} menit). Perlu pembiasaan berangkat lebih awal bersama orang tua.`;
   }
-  if ((row.sakit_count || 0) >= 2) {
+  if ((row.sakit_count || 0) >= 2 || (pct < 80 && (row.sakit_count || 0) > 0)) {
     return `Ananda sempat berhalangan hadir karena alasan kesehatan (${row.sakit_count} hari). Semoga kondisi ananda semakin pulih dan dapat beraktivitas ceria di sekolah.`;
   }
+  if (pct < 80) {
+    return `Persentase kehadiran ananda bulan ini (${Math.round(pct)}%) memerlukan perhatian bersama. Mari terus berkoordinasi dengan wali kelas agar kehadiran ananda tetap optimal.`;
+  }
   return 'Ananda menunjukkan kedisiplinan, tanggung jawab, dan kehadiran yang sangat baik sepanjang bulan ini. Terus pertahankan semangat belajarnya!';
+}
+
+function computeMonthEffectiveDays(yearMonth, calendarEvents = []) {
+  const [y, m] = String(yearMonth || '').split('-').map(Number);
+  if (!y || !m) return 21;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const holidayDates = new Set(
+    (calendarEvents || [])
+      .filter((ev) => ev.event_date?.startsWith(yearMonth) && ev.is_school_day === false && !ev.applies_to_phase)
+      .map((ev) => ev.event_date)
+  );
+  let effective = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const dow = dt.getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (!holidayDates.has(iso)) effective += 1;
+  }
+  return effective;
 }
 
 function AttendanceRing({ pct }) {
@@ -97,12 +137,12 @@ function AttendanceRing({ pct }) {
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className="transition-all duration-500"
+          className="transition-[stroke-dashoffset] duration-500 ease-out"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="font-display text-2xl font-extrabold text-[#1E293B] tabular-nums leading-none">
-          {Math.round(clamped)}%
+          <AnimatedNumber value={Math.round(clamped)} suffix="%" />
         </span>
         <span className="text-[10px] font-semibold text-slate-500 mt-1">Kehadiran</span>
       </div>
@@ -124,6 +164,7 @@ export default function RaportModule() {
     linkedChildren,
     selectedDate,
     activeAcademicYear,
+    calendarEvents,
     dataVersion,
     addToast
   } = useSchool();
@@ -154,8 +195,13 @@ export default function RaportModule() {
     }
   }, [isUksOnly, currentRole.canAccessHealth, activeTab]);
 
+  const monthEffectiveDays = useMemo(
+    () => computeMonthEffectiveDays(selectedMonth, calendarEvents),
+    [selectedMonth, calendarEvents]
+  );
+
   useEffect(() => {
-    if (isUksOnly) return; // UKS hanya memuat UksHealthPanel (v_student_health_summary)
+    if (!profile?.id || isUksOnly) return undefined; // UKS hanya memuat UksHealthPanel (v_student_health_summary)
     let active = true;
     const loadReports = async () => {
       setLoading(true);
@@ -212,8 +258,10 @@ export default function RaportModule() {
               class_id: child.class_id,
               class_name: child.classes?.name || '-',
               phase: child.classes?.phase || '-',
+              academic_year_name: activeAcademicYear?.name || '2026/2027',
+              semester: activeAcademicYear?.semester || 1,
               year_month: selectedMonth,
-              effective_school_days: 22,
+              effective_school_days: monthEffectiveDays,
               total_recorded_days: totalRecorded,
               hadir_count: hadirCount,
               terlambat_count: terlambatCount,
@@ -258,11 +306,15 @@ export default function RaportModule() {
       active = false;
     };
   }, [
+    profile?.id,
     isUksOnly,
     isParentOnly,
     linkedChildren,
     selectedMonth,
     selectedClass,
+    activeAcademicYear?.name,
+    activeAcademicYear?.semester,
+    monthEffectiveDays,
     currentRole.canAccessHealth,
     currentRole.canAccessLateAlerts,
     dataVersion,
@@ -295,8 +347,11 @@ export default function RaportModule() {
           class_id: child.class_id,
           class_name: child.classes?.name || '-',
           phase: child.classes?.phase || '-',
+          academic_year_name: activeAcademicYear?.name || '2026/2027',
+          semester: activeAcademicYear?.semester || 1,
           year_month: selectedMonth,
-          effective_school_days: 22,
+          effective_school_days: monthEffectiveDays,
+          total_recorded_days: 0,
           hadir_count: 0,
           terlambat_count: 0,
           sakit_count: 0,
@@ -319,7 +374,16 @@ export default function RaportModule() {
         (r.class_name || '').toLowerCase().includes(q)
       );
     });
-  }, [monthlyRows, searchQuery, isParentOnly, linkedChildren, selectedMonth]);
+  }, [
+    monthlyRows,
+    searchQuery,
+    isParentOnly,
+    linkedChildren,
+    selectedMonth,
+    activeAcademicYear?.name,
+    activeAcademicYear?.semester,
+    monthEffectiveDays
+  ]);
 
   const activeRow = useMemo(() => {
     if (filteredMonthlyRows.length === 0) return null;
@@ -412,12 +476,17 @@ export default function RaportModule() {
   }, [classes, selectedClass, filteredMonthlyRows]);
 
   const activeMonthLabel =
-    monthOptions.find((m) => m.id === selectedMonth)?.label || selectedMonth;
+    monthOptions.find((mo) => mo.id === selectedMonth)?.label || selectedMonth;
 
   return (
     <div className="space-y-5">
       {/* Header Raport */}
-      <div className="no-print bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <m.div
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="no-print bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0099A8]/10 text-[#006F7A] border border-[#0099A8]/25">
@@ -439,9 +508,9 @@ export default function RaportModule() {
                 onChange={(e) => setSelectedMonth(e.target.value)}
                 className="min-h-[42px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs sm:text-sm font-bold text-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] cursor-pointer"
               >
-                {monthOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
+                {monthOptions.map((mo) => (
+                  <option key={mo.id} value={mo.id}>
+                    {mo.label}
                   </option>
                 ))}
               </select>
@@ -450,44 +519,54 @@ export default function RaportModule() {
         </div>
 
         {availableTabs.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Tab raport dan pemantauan"
-            className="flex flex-wrap gap-2 pt-2 border-t border-slate-100"
-          >
-            {availableTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
-                    isActive
-                      ? 'bg-[#0099A8] text-white'
-                      : 'bg-[#F8FAFC] text-[#334155] border border-slate-200 hover:border-[#0099A8]/40'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                  {tab.id === 'keterlambatan' && lateAlerts.length > 0 && (
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-[#F37021]/20 text-[#B54708]'
-                      }`}
-                    >
-                      {lateAlerts.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <LayoutGroup id="raport-tabs">
+            <div
+              role="tablist"
+              aria-label="Tab raport dan pemantauan"
+              className="flex flex-wrap gap-2 pt-2 border-t border-slate-100"
+            >
+              {availableTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={isActive}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                      isActive
+                        ? 'text-white border border-transparent'
+                        : 'bg-[#F8FAFC] text-[#334155] border border-slate-200 hover:border-[#0099A8]/40'
+                    }`}
+                  >
+                    {isActive && (
+                      <m.span
+                        layoutId="raport-active-tab"
+                        transition={SPRING_NAV}
+                        className="absolute inset-0 rounded-xl bg-[#0099A8]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-4 h-4" aria-hidden="true" />
+                    <span className="relative z-10">{tab.label}</span>
+                    {tab.id === 'keterlambatan' && lateAlerts.length > 0 && (
+                      <span
+                        className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-[#F37021]/20 text-[#B54708]'
+                        }`}
+                      >
+                        {lateAlerts.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         )}
-      </div>
+      </m.div>
 
       {/* Filter Kelas & Pencarian */}
       <div className="no-print">
@@ -499,10 +578,23 @@ export default function RaportModule() {
         />
       </div>
 
-      {/* TAB 1: RAPORT SISWA (SIAP CETAK) */}
-      {activeTab === 'raport_siswa' && !isUksOnly && (
+      <AnimatePresence mode="wait">
+        <m.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: EASE_SMOOTH }}
+        >
+          {/* TAB 1: RAPORT SISWA (SIAP CETAK) */}
+          {activeTab === 'raport_siswa' && !isUksOnly && (
         <div className="space-y-5">
-          <div className="no-print bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <m.div
+            variants={fadeInUp}
+            initial="hidden"
+            animate="visible"
+            className="no-print bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-extrabold text-[#1E293B]">
@@ -515,8 +607,10 @@ export default function RaportModule() {
               <div className="flex items-center gap-2">
                 {filteredMonthlyRows.length > 1 && (
                   <div className="inline-flex items-center gap-1 bg-[#F8FAFC] border border-slate-200 rounded-xl p-1">
-                    <button
+                    <m.button
                       type="button"
+                      data-motion-button="true"
+                      whileTap={buttonTap}
                       onClick={() => {
                         const prevIdx =
                           (activeIndex - 1 + filteredMonthlyRows.length) %
@@ -527,12 +621,14 @@ export default function RaportModule() {
                       className="p-2 rounded-lg text-[#334155] hover:bg-white cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                    </button>
+                    </m.button>
                     <span className="px-2 text-xs font-bold tabular-nums">
                       {activeIndex + 1} / {filteredMonthlyRows.length}
                     </span>
-                    <button
+                    <m.button
                       type="button"
+                      data-motion-button="true"
+                      whileTap={buttonTap}
                       onClick={() => {
                         const nextIdx = (activeIndex + 1) % filteredMonthlyRows.length;
                         setSelectedStudentId(filteredMonthlyRows[nextIdx].student_id);
@@ -541,14 +637,17 @@ export default function RaportModule() {
                       className="p-2 rounded-lg text-[#334155] hover:bg-white cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
+                    </m.button>
                   </div>
                 )}
 
                 {isLaravelApiConfigured && (
-                  <button
+                  <m.button
                     type="button"
+                    data-motion-button="true"
                     disabled={!activeRow || downloadingPdf}
+                    whileHover={!activeRow || downloadingPdf ? undefined : buttonHover}
+                    whileTap={!activeRow || downloadingPdf ? undefined : buttonTap}
                     onClick={async () => {
                       if (!activeRow || downloadingPdf) return;
                       setDownloadingPdf(true);
@@ -569,18 +668,21 @@ export default function RaportModule() {
                       <Download className="w-4 h-4" aria-hidden="true" />
                     )}
                     <span>Unduh PDF</span>
-                  </button>
+                  </m.button>
                 )}
 
-                <button
+                <m.button
                   type="button"
+                  data-motion-button="true"
                   disabled={!activeRow}
+                  whileHover={!activeRow ? undefined : buttonHover}
+                  whileTap={!activeRow ? undefined : buttonTap}
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] disabled:opacity-50 text-white text-xs sm:text-sm font-bold cursor-pointer"
                 >
                   <Printer className="w-4 h-4" aria-hidden="true" />
                   <span>Cetak Raport</span>
-                </button>
+                </m.button>
               </div>
             </div>
 
@@ -641,11 +743,19 @@ export default function RaportModule() {
                 })}
               </div>
             )}
-          </div>
+          </m.div>
 
           {/* Lembar Raport Resmi Sekolah Binekas */}
-          {activeRow && (
-            <article className="print-only-container bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <AnimatePresence mode="wait">
+            {activeRow && (
+              <m.article
+                key={activeRow.student_id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                className="print-only-container bg-white border border-slate-200 rounded-2xl overflow-hidden print:!opacity-100 print:!transform-none"
+              >
               <div className="p-6 sm:p-8 space-y-6 print:p-6">
                 <header className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -658,7 +768,8 @@ export default function RaportModule() {
                         LAPORAN KEHADIRAN SISWA
                       </h2>
                       <p className="text-xs text-[#334155] font-medium">
-                        TA {activeRow.academic_year_name} • Semester {activeRow.semester} •{' '}
+                        TA {activeRow.academic_year_name || activeAcademicYear?.name || '2026/2027'} •
+                        Semester {activeRow.semester || activeAcademicYear?.semester || 1} •{' '}
                         {activeMonthLabel}
                       </p>
                     </div>
@@ -749,7 +860,12 @@ export default function RaportModule() {
                     </p>
                   </div>
 
-                  <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <m.div
+                    variants={staggerContainer}
+                    initial="hidden"
+                    animate="visible"
+                    className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-2.5"
+                  >
                     {[
                       { label: 'Hadir', v: activeRow.hadir_count, sub: 'Tepat waktu', cls: 'bg-[#76BC21]/10 border-[#76BC21]/30 text-[#3F6B0B]' },
                       { label: 'Terlambat', v: activeRow.terlambat_count, sub: `${activeRow.total_late_minutes} menit`, cls: 'bg-[#F37021]/10 border-[#F37021]/30 text-[#B54708]' },
@@ -757,14 +873,21 @@ export default function RaportModule() {
                       { label: 'Izin', v: activeRow.izin_count, sub: 'Izin resmi', cls: 'bg-[#29ABE2]/10 border-[#29ABE2]/30 text-[#0369A1]' },
                       { label: 'Alpa', v: activeRow.alpa_count, sub: 'Tanpa keterangan', cls: 'bg-rose-50 border-rose-200 text-[#991B1B]' },
                       { label: 'Pulang Awal', v: activeRow.pulang_awal_count, sub: 'Izin setengah hari', cls: 'bg-[#0099A8]/10 border-[#0099A8]/30 text-[#006F7A]' }
-                    ].map((m) => (
-                      <div key={m.label} className={`rounded-xl border p-3.5 ${m.cls}`}>
-                        <p className="text-xs font-extrabold">{m.label}</p>
-                        <p className="font-display text-2xl font-extrabold mt-1 tabular-nums">{m.v}</p>
-                        <p className="text-[11px] opacity-85 mt-0.5 tabular-nums">{m.sub}</p>
-                      </div>
+                    ].map((metric) => (
+                      <m.div
+                        key={metric.label}
+                        variants={staggerItem}
+                        whileHover={cardHover}
+                        className={`rounded-xl border p-3.5 ${metric.cls}`}
+                      >
+                        <p className="text-xs font-extrabold">{metric.label}</p>
+                        <p className="font-display text-2xl font-extrabold mt-1 tabular-nums">
+                          <AnimatedNumber value={Number(metric.v || 0)} />
+                        </p>
+                        <p className="text-[11px] opacity-85 mt-0.5 tabular-nums">{metric.sub}</p>
+                      </m.div>
                     ))}
-                  </div>
+                  </m.div>
                 </section>
 
                 {/* Grafik Kehadiran Mingguan dari v_weekly_attendance_report */}
@@ -793,10 +916,13 @@ export default function RaportModule() {
                               {segs.map(
                                 (s) =>
                                   s.v > 0 && (
-                                    <div
+                                    <m.div
                                       key={s.k}
                                       style={{ width: `${(s.v / denom) * 100}%` }}
-                                      className={s.c}
+                                      initial={{ scaleX: 0 }}
+                                      animate={{ scaleX: 1 }}
+                                      transition={{ duration: 0.35, ease: EASE_SMOOTH }}
+                                      className={`${s.c} origin-left`}
                                     />
                                   )
                               )}
@@ -906,7 +1032,7 @@ export default function RaportModule() {
                       <div className="border-t border-slate-300 pt-2 mx-4">
                         <p className="font-bold text-[#1E293B]">
                           {classes.find((c) => c.id === activeRow.class_id)?.homeroom_teacher_name ||
-                            'Wali Kelas'}
+                            (activeRow.class_name ? `Wali Kelas ${activeRow.class_name}` : 'Wali Kelas')}
                         </p>
                       </div>
                     </div>
@@ -975,8 +1101,9 @@ export default function RaportModule() {
                   })()}
                 </footer>
               </div>
-            </article>
-          )}
+            </m.article>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
@@ -987,7 +1114,12 @@ export default function RaportModule() {
 
       {/* TAB 3: PERINGATAN KETERLAMBATAN >= 3X (v_late_threshold_alerts) */}
       {activeTab === 'keterlambatan' && currentRole.canAccessLateAlerts && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <m.div
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+        >
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -1051,12 +1183,17 @@ export default function RaportModule() {
               ))}
             </div>
           )}
-        </div>
+        </m.div>
       )}
 
       {/* TAB 4: LAPORAN DINAS PER KELAS */}
       {activeTab === 'laporan_sekolah' && currentRole.canAccessMonthly && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <m.div
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+        >
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -1106,8 +1243,10 @@ export default function RaportModule() {
               </tbody>
             </table>
           </div>
-        </div>
+        </m.div>
       )}
+        </m.div>
+      </AnimatePresence>
 
       {profile?.role === 'admin_it' && (
         <DinasMonthlySummaryPanel title="Ringkasan Kehadiran Bulanan Dinas per Tahun Ajaran & Semester" />

@@ -72,25 +72,25 @@ export const ROLES = [
     dotClass: 'bg-[#0099A8]',
     canAccessAttendance: true,
     canEditAttendance: false,
-    canCorrectAttendance: true,
+    canCorrectAttendance: false,
     canImportCsv: false,
     canImportStudents: false,
     canAddStudent: false,
     canManageSchedule: false,
     canAccessMonthly: true,
     canAccessWeekly: true,
-    canAccessRaport: false,
+    canAccessRaport: true,
     canAccessLateAlerts: true,
     canAccessHealth: true,
-    canEditUksFollowUp: true,
+    canEditUksFollowUp: false,
     canSendNotifications: true,
-    canViewAuditLogs: false,
+    canViewAuditLogs: true,
     canManageUsers: false,
     canManageCalendar: false,
     isParentPortal: false,
     defaultModule: 'rekap_bulanan',
     description:
-      'Memantau rekap seluruh kelas, peringatan siswa terlambat >= 3x, laporan dinas, koreksi/approval absensi, dan audit log.'
+      'Memantau progres absensi harian, rekap seluruh kelas, peringatan siswa terlambat >= 3x, laporan dinas, kesehatan UKS, dan audit log (mode pemantauan).'
   },
   {
     id: 'tim_kelas',
@@ -259,44 +259,49 @@ export const STATUS_STYLE = {
     label: 'Hadir',
     shortLabel: 'Hadir',
     code: 'H',
-    active: 'bg-[#76BC21] text-white border-[#76BC21] shadow-xs',
-    idle: 'bg-white text-slate-600 border-slate-200 hover:border-[#76BC21] hover:bg-[#76BC21]/10 hover:text-[#3F6B0B]',
-    badge: 'bg-[#76BC21]/15 text-[#3F6B0B] border-[#76BC21]/35'
+    active:
+      'bg-[#76BC21]/16 text-[#3F6B0B] border-[#76BC21]/50 ring-1 ring-[#76BC21]/25 dark:bg-[#76BC21]/22 dark:border-[#84CC16]/50',
+    idle: 'bg-white text-slate-500 border-slate-200/90 hover:border-[#76BC21]/55 hover:bg-[#76BC21]/8 hover:text-[#3F6B0B]',
+    badge: 'bg-[#76BC21]/14 text-[#3F6B0B] border-[#76BC21]/30'
   },
   terlambat: {
     value: 'terlambat',
     label: 'Terlambat',
     shortLabel: 'Telat',
     code: 'T',
-    active: 'bg-[#F37021] text-white border-[#F37021] shadow-xs',
-    idle: 'bg-white text-slate-600 border-slate-200 hover:border-[#F37021] hover:bg-[#F37021]/10 hover:text-[#B54708]',
-    badge: 'bg-[#F37021]/15 text-[#B54708] border-[#F37021]/35'
+    active:
+      'bg-[#F37021]/14 text-[#B54708] border-[#F37021]/45 ring-1 ring-[#F37021]/20 dark:bg-[#F37021]/22 dark:border-[#FB923C]/50',
+    idle: 'bg-white text-slate-500 border-slate-200/90 hover:border-[#F37021]/55 hover:bg-[#F37021]/8 hover:text-[#B54708]',
+    badge: 'bg-[#F37021]/12 text-[#B54708] border-[#F37021]/30'
   },
   sakit: {
     value: 'sakit',
     label: 'Sakit',
     shortLabel: 'Sakit',
     code: 'S',
-    active: 'bg-[#E31E24] text-white border-[#E31E24] shadow-xs',
-    idle: 'bg-white text-slate-600 border-slate-200 hover:border-[#E31E24] hover:bg-[#E31E24]/10 hover:text-[#B91C1C]',
-    badge: 'bg-[#E31E24]/12 text-[#B91C1C] border-[#E31E24]/30'
+    active:
+      'bg-[#E31E24]/11 text-[#B91C1C] border-[#E31E24]/40 ring-1 ring-[#E31E24]/18 dark:bg-rose-500/20 dark:border-rose-400/50',
+    idle: 'bg-white text-slate-500 border-slate-200/90 hover:border-[#E31E24]/45 hover:bg-[#E31E24]/8 hover:text-[#B91C1C]',
+    badge: 'bg-[#E31E24]/10 text-[#B91C1C] border-[#E31E24]/28'
   },
   izin: {
     value: 'izin',
     label: 'Izin',
     shortLabel: 'Izin',
     code: 'I',
-    active: 'bg-[#29ABE2] text-white border-[#29ABE2] shadow-xs',
-    idle: 'bg-white text-slate-600 border-slate-200 hover:border-[#29ABE2] hover:bg-[#29ABE2]/10 hover:text-[#0369A1]',
-    badge: 'bg-[#29ABE2]/15 text-[#0369A1] border-[#29ABE2]/35'
+    active:
+      'bg-[#29ABE2]/14 text-[#0369A1] border-[#29ABE2]/45 ring-1 ring-[#29ABE2]/22 dark:bg-[#29ABE2]/22 dark:border-[#38BDF8]/50',
+    idle: 'bg-white text-slate-500 border-slate-200/90 hover:border-[#29ABE2]/55 hover:bg-[#29ABE2]/8 hover:text-[#0369A1]',
+    badge: 'bg-[#29ABE2]/12 text-[#0369A1] border-[#29ABE2]/30'
   },
   alpa: {
     value: 'alpa',
     label: 'Alpa',
     shortLabel: 'Alpa',
     code: 'A',
-    active: 'bg-[#B91C1C] text-white border-[#B91C1C] shadow-xs',
-    idle: 'bg-white text-slate-600 border-slate-200 hover:border-[#E31E24] hover:bg-[#E31E24]/10 hover:text-[#991B1B]',
+    active:
+      'bg-[#9F1239]/14 text-[#991B1B] border-[#9F1239]/45 ring-1 ring-[#9F1239]/22 dark:bg-rose-900/45 dark:border-rose-400/55',
+    idle: 'bg-white text-slate-500 border-slate-200/90 hover:border-[#9F1239]/45 hover:bg-[#9F1239]/8 hover:text-[#991B1B]',
     badge: 'bg-rose-50 text-[#991B1B] border-rose-200'
   },
   pulang_awal: {
@@ -304,16 +309,17 @@ export const STATUS_STYLE = {
     label: 'Pulang Awal',
     shortLabel: 'Pulang',
     code: 'P',
-    active: 'bg-[#0099A8] text-white border-[#0099A8] shadow-xs',
-    idle: 'bg-white text-slate-600 border-slate-200 hover:border-[#0099A8] hover:bg-[#0099A8]/10 hover:text-[#006F7A]',
-    badge: 'bg-[#0099A8]/12 text-[#006F7A] border-[#0099A8]/35'
+    active:
+      'bg-[#0099A8]/13 text-[#006F7A] border-[#0099A8]/45 ring-1 ring-[#0099A8]/22 dark:bg-[#0099A8]/24 dark:border-[#2DD4BF]/50',
+    idle: 'bg-white text-slate-500 border-slate-200/90 hover:border-[#0099A8]/50 hover:bg-[#0099A8]/8 hover:text-[#006F7A]',
+    badge: 'bg-[#0099A8]/12 text-[#006F7A] border-[#0099A8]/30'
   },
   belum_diabsen: {
     value: 'belum_diabsen',
     label: 'Belum Diabsen',
     shortLabel: 'Belum',
     code: '-',
-    active: 'bg-slate-600 text-white border-slate-600',
+    active: 'bg-slate-200/80 text-slate-700 border-slate-300',
     idle: 'bg-slate-50 text-slate-500 border-slate-200',
     badge: 'bg-slate-100 text-slate-600 border-slate-200'
   }

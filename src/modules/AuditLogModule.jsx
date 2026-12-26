@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { m } from 'motion/react';
 import {
   History,
   ShieldCheck,
@@ -15,6 +16,8 @@ import { getRoleConfig, getStatusMeta } from '../constants/schoolConfig';
 import { formatDateTimeWIB, formatShortDateIndo } from '../utils/formatters';
 import { fetchAttendanceAuditLogs } from '../services/auditService';
 import { translateSupabaseError } from '../services/errorTranslator';
+import { AnimatedNumber } from '../components/motion';
+import { cardHover, fadeInUp, staggerContainer, staggerItem } from '../lib/motion';
 
 const ACTION_BADGE = {
   INSERT: {
@@ -48,6 +51,7 @@ export default function AuditLogModule() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
+    if (!profile?.id) return undefined;
     let active = true;
     const loadLogs = async () => {
       setLoading(true);
@@ -68,7 +72,7 @@ export default function AuditLogModule() {
     return () => {
       active = false;
     };
-  }, [classFilter, actionFilter, dataVersion, addToast]);
+  }, [profile?.id, classFilter, actionFilter, dataVersion, addToast]);
 
   const filteredLogs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -94,7 +98,12 @@ export default function AuditLogModule() {
   return (
     <div className="space-y-5">
       {/* Ringkasan Hak Akses Akun Aktif */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0099A8]/10 text-[#006F7A] border border-[#0099A8]/25">
@@ -130,30 +139,52 @@ export default function AuditLogModule() {
         </div>
 
         {/* 3 Metrik Ringkas */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-3.5">
+        <m.div
+          variants={staggerContainer}
+          initial="hidden"
+          animate="visible"
+          className="grid grid-cols-3 gap-3"
+        >
+          <m.div
+            variants={staggerItem}
+            whileHover={cardHover}
+            className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-3.5"
+          >
             <p className="text-xs font-semibold text-slate-500">Total Catatan Audit</p>
             <p className="font-display text-2xl font-extrabold text-[#1E293B] mt-1 tabular-nums">
-              {summary.total}
+              <AnimatedNumber value={summary.total} />
             </p>
-          </div>
-          <div className="rounded-xl bg-[#F37021]/8 border border-[#F37021]/25 p-3.5">
+          </m.div>
+          <m.div
+            variants={staggerItem}
+            whileHover={cardHover}
+            className="rounded-xl bg-[#F37021]/8 border border-[#F37021]/25 p-3.5"
+          >
             <p className="text-xs font-semibold text-[#B54708]">Koreksi / Pembaruan</p>
             <p className="font-display text-2xl font-extrabold text-[#B54708] mt-1 tabular-nums">
-              {summary.updates}
+              <AnimatedNumber value={summary.updates} />
             </p>
-          </div>
-          <div className="rounded-xl bg-[#76BC21]/10 border border-[#76BC21]/25 p-3.5">
+          </m.div>
+          <m.div
+            variants={staggerItem}
+            whileHover={cardHover}
+            className="rounded-xl bg-[#76BC21]/10 border border-[#76BC21]/25 p-3.5"
+          >
             <p className="text-xs font-semibold text-[#3F6B0B]">Pencatatan Baru</p>
             <p className="font-display text-2xl font-extrabold text-[#3F6B0B] mt-1 tabular-nums">
-              {summary.inserts}
+              <AnimatedNumber value={summary.inserts} />
             </p>
-          </div>
-        </div>
-      </section>
+          </m.div>
+        </m.div>
+      </m.section>
 
       {/* Toolbar Filter */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3"
+      >
         <div className="md:col-span-5">
           <label htmlFor="audit-search" className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
             Cari Siswa, Pelaku, atau Alasan Koreksi
@@ -206,10 +237,15 @@ export default function AuditLogModule() {
             <option value="DELETE">Penghapusan</option>
           </select>
         </div>
-      </section>
+      </m.section>
 
       {/* Daftar Log Audit */}
-      <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+      >
         {loading ? (
           <div className="p-10 flex flex-col items-center gap-2 text-slate-500">
             <Loader2 className="w-6 h-6 animate-spin text-[#0099A8]" aria-hidden="true" />
@@ -297,7 +333,7 @@ export default function AuditLogModule() {
             })}
           </div>
         )}
-      </section>
+      </m.section>
     </div>
   );
 }

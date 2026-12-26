@@ -89,11 +89,12 @@ export function SchoolProvider({ children }) {
     setActiveModule(roleConfig.defaultModule || 'absensi_harian');
   }, [profile?.id, profile?.role, roleConfig.defaultModule]);
 
-  // Reset filter tahun ajaran ketika user berganti / keluar
+  // Reset filter tahun ajaran & modul aktif ketika user berganti / keluar
   useEffect(() => {
     if (!profile?.id) {
       setSelectedAcademicYearId('');
       setAcademicYears([]);
+      setActiveModule('absensi_harian');
     }
   }, [profile?.id]);
 

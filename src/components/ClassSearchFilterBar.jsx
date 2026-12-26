@@ -1,7 +1,9 @@
 import React, { useId, useMemo } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import { Search, X, Users } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { PHASE_OPTIONS, PHASE_LABELS } from '../constants/schoolConfig';
+import { EASE_SMOOTH, fadeInUp } from '../lib/motion';
 
 /**
  * Bilah filter fase, kelas dinamis dari Supabase (`public.classes`),
@@ -71,9 +73,14 @@ export default function ClassSearchFilterBar({
   const isFiltered = showResultBadge && filteredCount < totalCount;
 
   return (
-    <section
+    <m.section
+      variants={fadeInUp}
+      initial="hidden"
+      animate="visible"
       aria-label="Filter dan pencarian siswa"
-      className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"
+      className={`bg-white rounded-2xl border p-4 space-y-3 transition-colors duration-200 ${
+        isFiltered ? 'border-[#0099A8]/45' : 'border-slate-200'
+      }`}
     >
       <div className="flex flex-col lg:flex-row lg:items-end gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-3 flex-1 min-w-0">
@@ -156,16 +163,24 @@ export default function ClassSearchFilterBar({
                   placeholder={searchPlaceholder}
                   className="w-full min-h-[42px] pl-10 pr-10 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0099A8] focus:border-[#0099A8] transition"
                 />
-                {Boolean(searchQuery) && (
-                  <button
-                    type="button"
-                    onClick={() => onSearchChange('')}
-                    aria-label="Hapus pencarian"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
+                <AnimatePresence>
+                  {Boolean(searchQuery) && (
+                    <m.button
+                      key="clear-search"
+                      type="button"
+                      data-motion-button="true"
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                      onClick={() => onSearchChange('')}
+                      aria-label="Hapus pencarian"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </m.button>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
           )}
@@ -191,6 +206,6 @@ export default function ClassSearchFilterBar({
           </div>
         )}
       </div>
-    </section>
+    </m.section>
   );
 }

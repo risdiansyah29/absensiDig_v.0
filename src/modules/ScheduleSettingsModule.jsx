@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   Clock,
   ShieldCheck,
@@ -12,6 +13,8 @@ import {
 import { useSchool } from '../context/SchoolContext';
 import { PHASE_OPTIONS, formatPhaseLabel } from '../constants/schoolConfig';
 import { formatDateIndo } from '../utils/formatters';
+import { AnimatedNumber } from '../components/motion';
+import { EASE_SMOOTH, buttonHover, buttonTap, fadeInUp } from '../lib/motion';
 
 /**
  * Modul Kontrol Jam Masuk & Jam Pulang Sekolah (Khusus Admin IT).
@@ -167,7 +170,12 @@ export default function ScheduleSettingsModule() {
   return (
     <div className="space-y-5">
       {/* Header Panel */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-[#0099A8]/12 text-[#007E8B] border border-[#0099A8]/25">
             <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -200,10 +208,15 @@ export default function ScheduleSettingsModule() {
             Simpan Semua Perubahan {dirtyUpdates.length > 0 ? `(${dirtyUpdates.length})` : ''}
           </span>
         </button>
-      </section>
+      </m.section>
 
       {/* Pengaturan Cepat Massal (Per Fase atau Semua Kelas) */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-[#0099A8]" aria-hidden="true" />
@@ -272,10 +285,13 @@ export default function ScheduleSettingsModule() {
           </div>
 
           <div className="lg:col-span-4 flex justify-end">
-            <button
+            <m.button
               type="submit"
+              data-motion-button="true"
               disabled={savingAll || bulkInvalid}
-              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-bold transition cursor-pointer disabled:cursor-not-allowed"
+              whileHover={savingAll || bulkInvalid ? undefined : buttonHover}
+              whileTap={savingAll || bulkInvalid ? undefined : buttonTap}
+              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               {savingAll ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -283,7 +299,7 @@ export default function ScheduleSettingsModule() {
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               )}
               <span>Terapkan Jam ke Target</span>
-            </button>
+            </m.button>
           </div>
         </form>
 
@@ -306,10 +322,15 @@ export default function ScheduleSettingsModule() {
             <strong>{formatDateIndo(selectedDate)}</strong> yang berstatus Hadir/Terlambat
           </span>
         </label>
-      </section>
+      </m.section>
 
       {/* Daftar Jam per Kelas (Kelas 1-6) */}
-      <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+      >
         <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display font-extrabold text-base text-[#1E293B]">
@@ -320,7 +341,7 @@ export default function ScheduleSettingsModule() {
             </p>
           </div>
           <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#F8FAFC] border border-slate-200 text-slate-600 tabular-nums">
-            {sortedClasses.length} kelas aktif
+            <AnimatedNumber value={sortedClasses.length} suffix=" kelas aktif" />
           </span>
         </div>
 
@@ -394,19 +415,42 @@ export default function ScheduleSettingsModule() {
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        {isInvalid ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E31E24]/12 text-[#B91C1C] border border-[#E31E24]/30">
-                            Jam pulang &le; masuk
-                          </span>
-                        ) : isDirty ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F37021]/15 text-[#B54708] border border-[#F37021]/35">
-                            Belum disimpan
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#76BC21]/15 text-[#3F6B0B] border border-[#76BC21]/35">
-                            Aktif ({origStart}–{origEnd})
-                          </span>
-                        )}
+                        <AnimatePresence mode="wait" initial={false}>
+                          {isInvalid ? (
+                            <m.span
+                              key="invalid"
+                              initial={{ opacity: 0, scale: 0.94 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.94 }}
+                              transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E31E24]/12 text-[#B91C1C] border border-[#E31E24]/30"
+                            >
+                              Jam pulang &le; masuk
+                            </m.span>
+                          ) : isDirty ? (
+                            <m.span
+                              key="dirty"
+                              initial={{ opacity: 0, scale: 0.94 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.94 }}
+                              transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F37021]/15 text-[#B54708] border border-[#F37021]/35"
+                            >
+                              Belum disimpan
+                            </m.span>
+                          ) : (
+                            <m.span
+                              key="active"
+                              initial={{ opacity: 0, scale: 0.94 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.94 }}
+                              transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#76BC21]/15 text-[#3F6B0B] border border-[#76BC21]/35"
+                            >
+                              Aktif ({origStart}–{origEnd})
+                            </m.span>
+                          )}
+                        </AnimatePresence>
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -431,7 +475,7 @@ export default function ScheduleSettingsModule() {
             </table>
           </div>
         )}
-      </section>
+      </m.section>
     </div>
   );
 }

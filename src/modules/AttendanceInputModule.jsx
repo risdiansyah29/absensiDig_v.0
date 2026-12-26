@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   ClipboardList,
   CheckCheck,
@@ -34,6 +35,8 @@ import {
   extractWibTimeInput
 } from '../utils/formatters';
 import { resolveStudentParentContact } from '../utils/whatsapp';
+import { AnimatedNumber } from '../components/motion';
+import { EASE_SMOOTH, buttonHover, buttonTap, fadeInUp } from '../lib/motion';
 
 /**
  * Halaman Input Kehadiran Harian Manual SD Binekas terhubung ke Supabase `public.attendances`.
@@ -92,6 +95,8 @@ export default function AttendanceInputModule() {
   const [sendingNotifId, setSendingNotifId] = useState(null);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState({});
+  const [recentlySavedKey, setRecentlySavedKey] = useState('');
+  const savedTimerRef = useRef(null);
   const [nowWibHHmm, setNowWibHHmm] = useState(() => extractWibTimeInput(new Date().toISOString()));
 
   useEffect(() => {
@@ -99,6 +104,12 @@ export default function AttendanceInputModule() {
       setNowWibHHmm(extractWibTimeInput(new Date().toISOString()));
     }, 30000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
   }, []);
 
   const isTodaySelected = selectedDate === getTodayJakartaIso();
@@ -289,6 +300,9 @@ export default function AttendanceInputModule() {
         delete copy[student.id];
         return copy;
       });
+      setRecentlySavedKey(`${student.id}:${nextStatus}`);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setRecentlySavedKey(''), 450);
       // Tetap buka detail siswa yang baru diinput, sekaligus tutup border siswa lain
       setExpandedIds({ [student.id]: true });
     }
@@ -359,7 +373,12 @@ export default function AttendanceInputModule() {
   return (
     <div className="space-y-5">
       {/* Header & Progres Harian */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-[#0099A8]/12 text-[#006F7A] border border-[#0099A8]/25">
@@ -376,14 +395,17 @@ export default function AttendanceInputModule() {
 
           <div className="flex flex-wrap items-center gap-2.5">
             {currentRole.canAddStudent && (
-              <button
+              <m.button
                 type="button"
+                data-motion-button="true"
+                whileHover={buttonHover}
+                whileTap={buttonTap}
                 onClick={() => setAddStudentOpen(true)}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#006F7A] hover:bg-[#005B64] text-white font-bold text-xs sm:text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#006F7A] hover:bg-[#005B64] text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
               >
                 <UserPlus className="w-4 h-4" aria-hidden="true" />
                 <span>Tambah Siswa</span>
-              </button>
+              </m.button>
             )}
 
             {currentRole.canEditAttendance && (() => {
@@ -392,21 +414,25 @@ export default function AttendanceInputModule() {
                 return !(isTodaySelected && hhmmToMinutes(nowWibHHmm) > hhmmToMinutes(startHHmm));
               });
               const allPastCutoff = filteredStudents.length > 0 && eligiblePresent.length === 0;
+              const isMarkDisabled = eligiblePresent.length === 0 || Boolean(activeHoliday);
               return (
-                <button
+                <m.button
                   type="button"
-                  disabled={eligiblePresent.length === 0 || Boolean(activeHoliday)}
+                  data-motion-button="true"
+                  disabled={isMarkDisabled}
+                  whileHover={isMarkDisabled ? undefined : buttonHover}
+                  whileTap={isMarkDisabled ? undefined : buttonTap}
                   title={
                     allPastCutoff
                       ? 'Melewati batas jam masuk sekolah hari ini'
                       : 'Tandai semua siswa yang belum melewati batas masuk sebagai Hadir'
                   }
                   onClick={() => handleMarkClassPresent(eligiblePresent)}
-                  className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
+                  className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
                 >
                   <CheckCheck className="w-4 h-4" aria-hidden="true" />
                   <span>Tandai Semua Hadir</span>
-                </button>
+                </m.button>
               );
             })()}
           </div>
@@ -454,30 +480,48 @@ export default function AttendanceInputModule() {
         </div>
 
         {/* Banner Hari Libur Akademik */}
-        {activeHoliday && (
-          <div
-            role="status"
-            className="rounded-xl border border-[#F37021]/40 bg-[#F37021]/10 p-3.5 flex items-start gap-3 text-xs sm:text-sm text-[#B54708]"
-          >
-            <AlertTriangle className="w-5 h-5 text-[#F37021] shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <p className="font-bold">
-                Hari Libur Kalender Akademik: {activeHoliday.title}
-              </p>
-              <p className="text-xs mt-0.5 leading-relaxed">
-                {activeHoliday.description || 'Tanggal ini ditandai bukan hari sekolah efektif. Sistem mencegah penandaan status Alpa pada hari libur.'}
-              </p>
-            </div>
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {activeHoliday && (
+            <m.div
+              key="holiday-banner"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18, ease: EASE_SMOOTH }}
+              role="status"
+              className="rounded-xl border border-[#F37021]/40 bg-[#F37021]/10 p-3.5 flex items-start gap-3 text-xs sm:text-sm text-[#B54708]"
+            >
+              <AlertTriangle className="w-5 h-5 text-[#F37021] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-bold">
+                  Hari Libur Kalender Akademik: {activeHoliday.title}
+                </p>
+                <p className="text-xs mt-0.5 leading-relaxed">
+                  {activeHoliday.description || 'Tanggal ini ditandai bukan hari sekolah efektif. Sistem mencegah penandaan status Alpa pada hari libur.'}
+                </p>
+              </div>
+            </m.div>
+          )}
+        </AnimatePresence>
 
-        {/* Mode Info untuk Manajemen / Keuangan (Update / Koreksi Only) */}
-        {!currentRole.canEditAttendance && currentRole.canCorrectAttendance && (
+        {/* Mode Info untuk Manajemen / Keuangan (Update / Koreksi Only atau Read-Only) */}
+        {!currentRole.canEditAttendance && (
           <div className="p-3.5 rounded-xl bg-[#29ABE2]/10 border border-[#29ABE2]/30 text-xs sm:text-sm text-[#0369A1] flex items-center gap-2.5">
             <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
-              Peran <strong>{currentRole.label}</strong> dapat meninjau seluruh absensi dan melakukan{' '}
-              <strong>koreksi pada catatan kehadiran yang sudah ada</strong> beserta alasan koreksi.
+              {currentRole.canCorrectAttendance ? (
+                <>
+                  Peran <strong>{currentRole.label}</strong> dapat meninjau seluruh absensi dan
+                  melakukan <strong>koreksi pada catatan kehadiran yang sudah ada</strong> beserta
+                  alasan koreksi.
+                </>
+              ) : (
+                <>
+                  Peran <strong>{currentRole.label}</strong> berada dalam mode{' '}
+                  <strong>pemantauan (hanya lihat)</strong> untuk meninjau progres input absensi
+                  harian oleh guru dan tim sekolah.
+                </>
+              )}
             </span>
           </div>
         )}
@@ -488,27 +532,29 @@ export default function AttendanceInputModule() {
             <span className="font-bold text-[#1E293B] flex items-center gap-1.5 tabular-nums">
               <ClipboardList className="w-4 h-4 text-[#0099A8]" aria-hidden="true" />
               <span>
-                Progres Pencatatan: {progress.recorded} dari {progress.total} siswa ({progress.pct}%)
+                Progres Pencatatan: <AnimatedNumber value={progress.recorded} /> dari{' '}
+                <AnimatedNumber value={progress.total} /> siswa (
+                <AnimatedNumber value={progress.pct} suffix="%" />)
               </span>
             </span>
             <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums">
               <span className="px-2.5 py-0.5 rounded-md bg-[#76BC21]/15 text-[#3F6B0B] border border-[#76BC21]/30">
-                Hadir: {progress.hadir}
+                Hadir: <AnimatedNumber value={progress.hadir} />
               </span>
               <span className="px-2.5 py-0.5 rounded-md bg-[#F37021]/15 text-[#B54708] border border-[#F37021]/30">
-                Telat: {progress.terlambat}
+                Telat: <AnimatedNumber value={progress.terlambat} />
               </span>
               <span className="px-2.5 py-0.5 rounded-md bg-[#E31E24]/12 text-[#B91C1C] border border-[#E31E24]/30">
-                Sakit: {progress.sakit}
+                Sakit: <AnimatedNumber value={progress.sakit} />
               </span>
               <span className="px-2.5 py-0.5 rounded-md bg-[#29ABE2]/15 text-[#0369A1] border border-[#29ABE2]/30">
-                Izin: {progress.izin}
+                Izin: <AnimatedNumber value={progress.izin} />
               </span>
               <span className="px-2.5 py-0.5 rounded-md bg-rose-50 text-[#991B1B] border border-rose-200">
-                Alpa: {progress.alpa}
+                Alpa: <AnimatedNumber value={progress.alpa} />
               </span>
               <span className="px-2.5 py-0.5 rounded-md bg-[#0099A8]/12 text-[#006F7A] border border-[#0099A8]/30">
-                Pulang Awal: {progress.pulang_awal}
+                Pulang Awal: <AnimatedNumber value={progress.pulang_awal} />
               </span>
             </div>
           </div>
@@ -521,15 +567,17 @@ export default function AttendanceInputModule() {
             aria-valuemax={100}
             aria-label="Persentase siswa yang sudah diabsen hari ini"
           >
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
+            <m.div
+              className={`h-full rounded-full origin-left ${
                 progress.pct === 100 ? 'bg-[#76BC21]' : 'bg-[#0099A8]'
               }`}
-              style={{ width: `${progress.pct}%` }}
+              initial={false}
+              animate={{ scaleX: Math.max(0, Math.min(1, progress.pct / 100)) }}
+              transition={{ duration: 0.25, ease: EASE_SMOOTH }}
             />
           </div>
         </div>
-      </section>
+      </m.section>
 
       {/* Filter Bar Kelas, Fase, Tanggal & Pencarian */}
       <ClassSearchFilterBar
@@ -593,7 +641,12 @@ export default function AttendanceInputModule() {
             )}
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 max-h-[68vh] overflow-y-auto">
+          <m.div
+            variants={fadeInUp}
+            initial="hidden"
+            animate="visible"
+            className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 max-h-[68vh] overflow-y-auto"
+          >
             {filteredStudents.map((student, idx) => {
               const rec = student.record;
               const draft = getStudentDraft(student);
@@ -610,7 +663,9 @@ export default function AttendanceInputModule() {
               return (
                 <article
                   key={student.id}
-                  className="px-3.5 py-2.5 sm:px-4 sm:py-3 transition hover:bg-[#F8FAFC]/80"
+                  className={`px-3.5 py-2.5 sm:px-4 sm:py-3 border-l-4 transition-colors duration-150 hover:bg-[#F8FAFC]/80 ${
+                    rec?.status ? 'border-l-[#0099A8]/60' : 'border-l-transparent'
+                  }`}
                 >
                   <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                     <div className="min-w-0 flex-1 space-y-0.5">
@@ -683,6 +738,8 @@ export default function AttendanceInputModule() {
                         {STATUS_OPTIONS.map((st) => {
                           const cfg = STATUS_STYLE[st];
                           const active = activeStatus === st;
+                          const isSavingThis = isSaving && draft.status === st;
+                          const justSaved = recentlySavedKey === `${student.id}:${st}`;
                           const blockedByHoliday = st === 'alpa' && Boolean(activeHoliday);
                           const blockedByCutoff = st === 'hadir' && isPastCheckInCutoff;
                           return (
@@ -692,18 +749,26 @@ export default function AttendanceInputModule() {
                               disabled={!editable || isSaving || blockedByHoliday || blockedByCutoff}
                               aria-pressed={active}
                               title={
-                                blockedByCutoff
+                                !editable
+                                  ? `${cfg.label} • Mode pemantauan (hanya lihat)`
+                                  : blockedByCutoff
                                   ? `Tombol Hadir dinonaktifkan karena melewati jam masuk (${startHHmm} WIB)`
                                   : blockedByHoliday
                                   ? 'Tidak dapat menandai Alpa pada hari libur kalender akademik'
                                   : cfg.label
                               }
                               onClick={() => handleSelectStatus(student, st)}
-                              className={`min-h-[36px] py-1 px-2 sm:px-2.5 rounded-lg border font-bold text-[11px] flex items-center justify-center gap-1 transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
-                                active ? cfg.active : cfg.idle
+                              className={`min-h-[36px] py-1 px-2 sm:px-2.5 rounded-lg border font-bold text-[11px] flex items-center justify-center gap-1 transition-[scale,transform,background-color,border-color,color] duration-150 hover:-translate-y-[1px] active:scale-[0.94] disabled:hover:translate-y-0 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
+                                !editable && active ? 'disabled:opacity-90' : 'disabled:opacity-45'
+                              } ${active ? cfg.active : cfg.idle} ${
+                                justSaved ? 'animate-status-pop' : ''
                               }`}
                             >
-                              <span className="font-extrabold leading-none">{cfg.code}</span>
+                              {isSavingThis ? (
+                                <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                              ) : (
+                                <span className="font-extrabold leading-none">{cfg.code}</span>
+                              )}
                               <span className="leading-none">{cfg.shortLabel}</span>
                             </button>
                           );
@@ -727,7 +792,7 @@ export default function AttendanceInputModule() {
                         >
                           <span>{isExpanded ? 'Tutup' : 'Detail'}</span>
                           <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform ${
+                            className={`w-3.5 h-3.5 transition-transform duration-150 ${
                               isExpanded ? 'rotate-180' : ''
                             }`}
                             aria-hidden="true"
@@ -762,8 +827,16 @@ export default function AttendanceInputModule() {
                   </div>
 
                   {/* Detail Kontekstual (Tertutup otomatis setelah selesai input, dapat dibuka via Detail) */}
-                  {activeStatus !== 'belum_diabsen' && isExpanded && (
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2">
+                  <AnimatePresence initial={false}>
+                    {activeStatus !== 'belum_diabsen' && isExpanded && (
+                      <m.div
+                        key={`detail-${student.id}`}
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.15, ease: EASE_SMOOTH }}
+                        className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2"
+                      >
                       <div className="flex flex-col lg:flex-row lg:items-end gap-3">
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
                           {/* Jam Masuk & Pulang */}
@@ -949,12 +1022,13 @@ export default function AttendanceInputModule() {
                           </span>
                         </p>
                       )}
-                    </div>
-                  )}
+                      </m.div>
+                    )}
+                  </AnimatePresence>
                 </article>
               );
             })}
-          </div>
+          </m.div>
         )}
       </section>
 

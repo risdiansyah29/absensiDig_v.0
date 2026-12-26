@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import {
   User,
   CalendarDays,
@@ -20,6 +21,7 @@ import { fetchDailyAttendance } from '../services/attendanceService';
 import { fetchWeeklyReport } from '../services/reportService';
 import { fetchParentNotifications } from '../services/notificationService';
 import { translateSupabaseError } from '../services/errorTranslator';
+import { EASE_SMOOTH, SPRING_NAV, fadeInUp, tapScaleSubtle } from '../lib/motion';
 
 /**
  * Portal Khusus Orang Tua / Wali (`orang_tua`).
@@ -92,7 +94,12 @@ export default function ParentPortalModule() {
   return (
     <div className="space-y-5">
       {/* Header Portal Keluarga */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0099A8]/10 text-[#006F7A] border border-[#0099A8]/25">
             <User className="w-3.5 h-3.5" aria-hidden="true" />
@@ -108,31 +115,57 @@ export default function ParentPortalModule() {
         </div>
 
         {linkedChildren.length > 1 && (
-          <div className="flex flex-wrap gap-2">
-            {linkedChildren.map((child) => {
-              const active = child.id === activeChild?.id;
-              return (
-                <button
-                  key={child.id}
-                  type="button"
-                  onClick={() => setSelectedChildId(child.id)}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                    active
-                      ? 'bg-[#0099A8] text-white border-[#0099A8]'
-                      : 'bg-[#F8FAFC] text-slate-700 border-slate-200 hover:border-[#0099A8]/40'
-                  }`}
-                >
-                  {child.full_name}
-                </button>
-              );
-            })}
-          </div>
+          <LayoutGroup id="parent-child-tabs">
+            <div className="flex flex-wrap gap-2">
+              {linkedChildren.map((child) => {
+                const active = child.id === activeChild?.id;
+                return (
+                  <m.button
+                    key={child.id}
+                    type="button"
+                    data-motion-button="true"
+                    whileTap={tapScaleSubtle}
+                    onClick={() => setSelectedChildId(child.id)}
+                    className={`relative px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'text-white border-transparent'
+                        : 'bg-[#F8FAFC] text-slate-700 border-slate-200 hover:border-[#0099A8]/40'
+                    }`}
+                  >
+                    {active && (
+                      <m.span
+                        layoutId="parent-child-pill"
+                        transition={SPRING_NAV}
+                        className="absolute inset-0 rounded-xl bg-[#0099A8]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{child.full_name}</span>
+                  </m.button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         )}
-      </section>
+      </m.section>
 
-      {/* Kartu Profil Anak */}
+      {/* Kartu Profil & Konten Anak */}
+      <AnimatePresence mode="wait" initial={false}>
+        <m.div
+          key={activeChild?.id || 'empty'}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+          className="space-y-5"
+        >
       {activeChild && (
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <m.section
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-[#0099A8]/12 text-[#006F7A] font-extrabold text-base flex items-center justify-center shrink-0">
               {getInitials(activeChild.full_name)}
@@ -165,7 +198,7 @@ export default function ParentPortalModule() {
               {activeChild.nis}
             </p>
           </div>
-        </section>
+        </m.section>
       )}
 
       {loading ? (
@@ -178,7 +211,12 @@ export default function ParentPortalModule() {
           {/* Kolom Kiri: Laporan Mingguan & Riwayat Harian */}
           <div className="lg:col-span-7 space-y-5">
             {/* Laporan Mingguan */}
-            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <m.section
+              variants={fadeInUp}
+              initial="hidden"
+              animate="visible"
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+            >
               <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#76BC21]" aria-hidden="true" />
                 <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -220,10 +258,15 @@ export default function ParentPortalModule() {
                   ))}
                 </div>
               )}
-            </section>
+            </m.section>
 
             {/* Riwayat Harian */}
-            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <m.section
+              variants={fadeInUp}
+              initial="hidden"
+              animate="visible"
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+            >
               <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
                 <CalendarDays className="w-4 h-4 text-[#0099A8]" aria-hidden="true" />
                 <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -279,12 +322,17 @@ export default function ParentPortalModule() {
                   })}
                 </div>
               )}
-            </section>
+            </m.section>
           </div>
 
           {/* Kolom Kanan: Notifikasi dari Sekolah */}
           <div className="lg:col-span-5">
-            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <m.section
+              variants={fadeInUp}
+              initial="hidden"
+              animate="visible"
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+            >
               <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
                 <Bell className="w-4 h-4 text-[#F37021]" aria-hidden="true" />
                 <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -316,10 +364,12 @@ export default function ParentPortalModule() {
                   ))}
                 </div>
               )}
-            </section>
+            </m.section>
           </div>
         </div>
       )}
+        </m.div>
+      </AnimatePresence>
     </div>
   );
 }

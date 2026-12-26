@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { m } from 'motion/react';
 import {
   BarChart3,
   Users,
@@ -17,14 +18,23 @@ import { fetchMonthlyReport } from '../services/reportService';
 import { translateSupabaseError } from '../services/errorTranslator';
 import ClassSearchFilterBar from '../components/ClassSearchFilterBar';
 import DinasMonthlySummaryPanel from '../components/DinasMonthlySummaryPanel';
+import { AnimatedNumber } from '../components/motion';
+import {
+  EASE_SMOOTH,
+  cardHover,
+  fadeInUp,
+  staggerContainer,
+  staggerItem,
+  tapScaleSubtle
+} from '../lib/motion';
 import rekapDinasSummaries from '../data/rekapDinasSummaries.json';
 
 function getSemesterMonthOptions(activeAcademicYear) {
   if (!activeAcademicYear?.name) return getRecentMonthOptions(6);
-  const m = /^(\d{4})[\/-](\d{4})$/.exec(String(activeAcademicYear.name).trim());
-  if (!m) return getRecentMonthOptions(6);
-  const startYear = Number(m[1]);
-  const endYear = Number(m[2]);
+  const match = /^(\d{4})[\/-](\d{4})$/.exec(String(activeAcademicYear.name).trim());
+  if (!match) return getRecentMonthOptions(6);
+  const startYear = Number(match[1]);
+  const endYear = Number(match[2]);
   const sem = Number(activeAcademicYear.semester) === 2 ? 2 : 1;
   const monthNums = sem === 1 ? [12, 11, 10, 9, 8, 7] : [6, 5, 4, 3, 2, 1];
   const calYear = sem === 1 ? startYear : endYear;
@@ -52,11 +62,11 @@ export default function MonthlyRecapModule() {
 
   useEffect(() => {
     if (monthOptions.length === 0) return;
-    if (!monthOptions.some((m) => m.id === selectedMonth)) {
+    if (!monthOptions.some((mo) => mo.id === selectedMonth)) {
       const ayKey = activeAcademicYear?.name ? String(activeAcademicYear.name).replace('/', '-') : '';
       const withDinas = isItAdmin
-        ? monthOptions.find((m) => {
-            const mn = Number(m.id.split('-')[1]);
+        ? monthOptions.find((mo) => {
+            const mn = Number(mo.id.split('-')[1]);
             return rekapDinasSummaries.some(
               (r) => r.academic_year === ayKey && r.month_number === mn
             );
@@ -71,9 +81,10 @@ export default function MonthlyRecapModule() {
   const [reportRows, setReportRows] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const monthObj = monthOptions.find((m) => m.id === selectedMonth) || monthOptions[0];
+  const monthObj = monthOptions.find((mo) => mo.id === selectedMonth) || monthOptions[0];
 
   useEffect(() => {
+    if (!profile?.id) return undefined;
     let active = true;
     const loadMonthly = async () => {
       setLoading(true);
@@ -94,7 +105,7 @@ export default function MonthlyRecapModule() {
     return () => {
       active = false;
     };
-  }, [selectedMonth, selectedPhase, selectedClass, dataVersion, addToast]);
+  }, [profile?.id, selectedMonth, selectedPhase, selectedClass, dataVersion, addToast]);
 
   const handlePhaseChange = (nextPhase) => {
     setSelectedPhase(nextPhase);
@@ -234,7 +245,12 @@ export default function MonthlyRecapModule() {
   return (
     <div className="space-y-5">
       {/* Header Rekap Bulanan */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <m.div
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0099A8]/10 text-[#006F7A] border border-[#0099A8]/25">
@@ -260,9 +276,9 @@ export default function MonthlyRecapModule() {
                 onChange={(e) => setSelectedMonth(e.target.value)}
                 className="min-h-[42px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs sm:text-sm font-bold text-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] cursor-pointer"
               >
-                {monthOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
+                {monthOptions.map((mo) => (
+                  <option key={mo.id} value={mo.id}>
+                    {mo.label}
                   </option>
                 ))}
               </select>
@@ -300,11 +316,11 @@ export default function MonthlyRecapModule() {
               Periode {monthObj.label}
             </span>
             <span className="inline-flex items-center px-3 py-1.5 rounded-xl bg-white text-[#006F7A] text-xs font-extrabold">
-              {scopedStudentsCount} Siswa
+              <AnimatedNumber value={scopedStudentsCount} suffix=" Siswa" />
             </span>
           </div>
         </div>
-      </div>
+      </m.div>
 
       {/* Filter Fase, Kelas & Pencarian */}
       <ClassSearchFilterBar
@@ -319,12 +335,21 @@ export default function MonthlyRecapModule() {
       />
 
       {/* 4 Kartu KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3">
+      <m.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+      >
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3"
+        >
           <div>
             <p className="text-xs font-semibold text-slate-500">Siswa Terecord</p>
             <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#1E293B] mt-1 tabular-nums">
-              {kpi.totalStudents}
+              <AnimatedNumber value={kpi.totalStudents} />
             </p>
             <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
               {kpi.effectiveDays > 0 ? `${kpi.effectiveDays} hari efektif` : monthObj.label}
@@ -333,26 +358,34 @@ export default function MonthlyRecapModule() {
           <span className="w-10 h-10 rounded-xl bg-[#0099A8]/12 text-[#006F7A] flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" aria-hidden="true" />
           </span>
-        </div>
+        </m.div>
 
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3">
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3"
+        >
           <div>
             <p className="text-xs font-semibold text-slate-500">Rata-rata Kehadiran</p>
             <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#3F6B0B] mt-1 tabular-nums">
-              {kpi.avgPct}%
+              <AnimatedNumber value={kpi.avgPct} decimals={1} suffix="%" />
             </p>
             <p className="text-[11px] text-slate-500 mt-1">Periode {monthObj.label}</p>
           </div>
           <span className="w-10 h-10 rounded-xl bg-[#76BC21]/15 text-[#3F6B0B] flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </span>
-        </div>
+        </m.div>
 
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3">
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3"
+        >
           <div>
             <p className="text-xs font-semibold text-slate-500">Total Keterlambatan</p>
             <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#B54708] mt-1 tabular-nums">
-              {kpi.totalLate}
+              <AnimatedNumber value={kpi.totalLate} />
             </p>
             <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
               {kpi.totalLateMinutes} menit akumulasi
@@ -361,25 +394,34 @@ export default function MonthlyRecapModule() {
           <span className="w-10 h-10 rounded-xl bg-[#F37021]/15 text-[#B54708] flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" aria-hidden="true" />
           </span>
-        </div>
+        </m.div>
 
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3">
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex items-start justify-between gap-3"
+        >
           <div>
             <p className="text-xs font-semibold text-slate-500">Total Sakit / Izin / Alpa</p>
             <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#B91C1C] mt-1 tabular-nums">
-              {kpi.totalSia}
+              <AnimatedNumber value={kpi.totalSia} />
             </p>
             <p className="text-[11px] text-slate-500 mt-1">Hari ketidakhadiran</p>
           </div>
           <span className="w-10 h-10 rounded-xl bg-[#E31E24]/12 text-[#B91C1C] flex items-center justify-center shrink-0">
             <CalendarX2 className="w-5 h-5" aria-hidden="true" />
           </span>
-        </div>
-      </div>
+        </m.div>
+      </m.div>
 
       {/* Grafik Perbandingan Persentase per Kelas */}
       {classChartData.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+        <m.div
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -413,11 +455,14 @@ export default function MonthlyRecapModule() {
                 : 'bg-[#F37021]';
               const isSelected = selectedClass === bar.id;
               return (
-                <button
+                <m.button
                   key={bar.id}
                   type="button"
+                  data-motion-button="true"
+                  whileHover={{ y: -2, transition: { duration: 0.15, ease: EASE_SMOOTH } }}
+                  whileTap={tapScaleSubtle}
                   onClick={() => handleClassChange(isSelected ? 'semua' : bar.id)}
-                  className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
+                  className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#0099A8]/8 border-[#0099A8]/50 ring-1 ring-[#0099A8]/30'
                       : 'bg-[#F8FAFC]/60 border-slate-100 hover:bg-[#F8FAFC] hover:border-slate-200'
@@ -437,20 +482,27 @@ export default function MonthlyRecapModule() {
                     </span>
                   </div>
                   <div className="w-full h-2.5 bg-slate-200/75 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${fill}`}
-                      style={{ width: hasData ? `${Math.max(bar.pct, 4)}%` : '0%' }}
+                    <m.div
+                      className={`h-full rounded-full origin-left ${fill}`}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: hasData ? Math.max(bar.pct, 4) / 100 : 0 }}
+                      transition={{ duration: 0.42, ease: EASE_SMOOTH }}
                     />
                   </div>
-                </button>
+                </m.button>
               );
             })}
           </div>
-        </div>
+        </m.div>
       )}
 
       {/* Tabel Rekapitulasi Bulanan per Siswa */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <m.div
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+      >
         <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display font-extrabold text-[#1E293B] text-base">
@@ -593,7 +645,7 @@ export default function MonthlyRecapModule() {
             </table>
           </div>
         )}
-      </div>
+      </m.div>
 
       {isItAdmin && (
         <DinasMonthlySummaryPanel title="Rekap Kehadiran Bulanan Dinas (2024–2027)" />

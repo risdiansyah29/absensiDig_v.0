@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { m } from 'motion/react';
 import {
   GraduationCap,
   Eye,
@@ -23,6 +24,8 @@ import { fetchWeeklyReport } from '../services/reportService';
 import { fetchParentNotifications } from '../services/notificationService';
 import { translateSupabaseError } from '../services/errorTranslator';
 import ClassSearchFilterBar from '../components/ClassSearchFilterBar';
+import { AnimatedModal, AnimatedNumber } from '../components/motion';
+import { fadeInUp } from '../lib/motion';
 
 /**
  * Modul Laporan Mingguan terhubung ke `public.v_weekly_attendance_report`
@@ -30,6 +33,7 @@ import ClassSearchFilterBar from '../components/ClassSearchFilterBar';
  */
 export default function WeeklyReportModule() {
   const {
+    profile,
     classes,
     students,
     selectedDate,
@@ -50,7 +54,12 @@ export default function WeeklyReportModule() {
   const [copiedId, setCopiedId] = useState(null);
   const [sendingKey, setSendingKey] = useState(null);
 
+  const lastPreviewRowRef = useRef(null);
+  if (previewRow) lastPreviewRowRef.current = previewRow;
+  const activePreviewRow = previewRow || lastPreviewRowRef.current;
+
   useEffect(() => {
+    if (!profile?.id) return undefined;
     let active = true;
     const loadWeekly = async () => {
       setLoading(true);
@@ -76,16 +85,7 @@ export default function WeeklyReportModule() {
     return () => {
       active = false;
     };
-  }, [weekStart, selectedClass, dataVersion, currentRole.canSendNotifications, addToast]);
-
-  useEffect(() => {
-    if (!previewRow) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setPreviewRow(null);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewRow]);
+  }, [profile?.id, weekStart, selectedClass, dataVersion, currentRole.canSendNotifications, addToast]);
 
   const studentLookup = useMemo(() => {
     const map = {};
@@ -205,7 +205,12 @@ export default function WeeklyReportModule() {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <m.div
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#29ABE2]/15 text-[#0369A1] border border-[#29ABE2]/35">
@@ -277,7 +282,7 @@ export default function WeeklyReportModule() {
             </span>
           </div>
         </div>
-      </div>
+      </m.div>
 
       <ClassSearchFilterBar
         selectedClass={selectedClass}
@@ -291,11 +296,15 @@ export default function WeeklyReportModule() {
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#76BC21]/15 text-[#3F6B0B] border border-[#76BC21]/35">
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{summaryStats.safe} Aman</span>
+              <span>
+                <AnimatedNumber value={summaryStats.safe} suffix=" Aman" />
+              </span>
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#F37021]/15 text-[#B54708] border border-[#F37021]/35">
               <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{summaryStats.attention} Perlu Perhatian</span>
+              <span>
+                <AnimatedNumber value={summaryStats.attention} suffix=" Perlu Perhatian" />
+              </span>
             </span>
           </div>
         }
@@ -316,14 +325,19 @@ export default function WeeklyReportModule() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <m.div
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+        >
           {enrichedRows.map((row) => {
             const rowKey = `${row.student_id}-${row.week_start}`;
             const isAlert = row.statusPemantauan === 'Perlu Perhatian';
             return (
               <div
                 key={rowKey}
-                className={`bg-white rounded-2xl p-4 sm:p-5 border flex flex-col justify-between gap-3.5 transition ${
+                className={`bg-white rounded-2xl p-4 sm:p-5 border flex flex-col justify-between gap-3.5 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#0099A8]/45 ${
                   isAlert ? 'border-[#F37021]/45' : 'border-slate-200'
                 }`}
               >
@@ -424,12 +438,17 @@ export default function WeeklyReportModule() {
               </div>
             );
           })}
-        </div>
+        </m.div>
       )}
 
       {/* Riwayat Notifikasi Orang Tua Terbaru */}
       {currentRole.canSendNotifications && notifications.length > 0 && (
-        <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <m.section
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+        >
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-[#0099A8]" aria-hidden="true" />
@@ -477,27 +496,22 @@ export default function WeeklyReportModule() {
               </div>
             ))}
           </div>
-        </section>
+        </m.section>
       )}
 
       {/* Modal Pratinjau Pesan */}
-      {previewRow && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPreviewRow(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="weekly-modal-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-lg max-w-lg w-full overflow-hidden"
-          >
+      <AnimatedModal
+        isOpen={Boolean(previewRow)}
+        onClose={() => setPreviewRow(null)}
+        ariaLabelledBy="weekly-modal-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-lg max-w-lg w-full overflow-hidden"
+      >
+        {activePreviewRow && (
+          <>
             <div className="px-6 py-4 bg-[#0099A8] text-white flex items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-white/85 tabular-nums">
-                  {formatShortDateIndo(previewRow.week_start)} – {formatShortDateIndo(previewRow.week_end)}
+                  {formatShortDateIndo(activePreviewRow.week_start)} – {formatShortDateIndo(activePreviewRow.week_end)}
                 </p>
                 <h2 id="weekly-modal-title" className="font-display font-extrabold text-base sm:text-lg">
                   Pratinjau Pesan Orang Tua
@@ -516,14 +530,14 @@ export default function WeeklyReportModule() {
             <div className="p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-3 bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200">
                 <div>
-                  <p className="text-xs sm:text-sm font-bold text-[#1E293B]">{previewRow.parentName}</p>
+                  <p className="text-xs sm:text-sm font-bold text-[#1E293B]">{activePreviewRow.parentName}</p>
                   <p className="text-xs text-slate-500 inline-flex items-center gap-1.5 mt-0.5 tabular-nums">
                     <Phone className="w-3.5 h-3.5 text-[#0099A8]" aria-hidden="true" />
-                    <span>{previewRow.parentPhone}</span>
+                    <span>{activePreviewRow.parentPhone}</span>
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#29ABE2]/15 text-[#0369A1] border border-[#29ABE2]/30">
-                  {previewRow.class_name}
+                  {activePreviewRow.class_name}
                 </span>
               </div>
 
@@ -532,7 +546,7 @@ export default function WeeklyReportModule() {
                   <MessageCircle className="w-4 h-4" aria-hidden="true" />
                   <span>Pratinjau Pesan WhatsApp</span>
                 </div>
-                {buildParentReportText(previewRow)}
+                {buildParentReportText(activePreviewRow)}
               </div>
 
               <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
@@ -545,10 +559,10 @@ export default function WeeklyReportModule() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleCopyText(previewRow)}
+                  onClick={() => handleCopyText(activePreviewRow)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
                 >
-                  {copiedId === `${previewRow.student_id}-${previewRow.week_start}` ? (
+                  {copiedId === `${activePreviewRow.student_id}-${activePreviewRow.week_start}` ? (
                     <>
                       <Check className="w-4 h-4" aria-hidden="true" />
                       <span>Tersalin!</span>
@@ -563,9 +577,9 @@ export default function WeeklyReportModule() {
                 {currentRole.canSendNotifications && (
                   <button
                     type="button"
-                    disabled={sendingKey === `${previewRow.student_id}-${previewRow.week_start}`}
+                    disabled={sendingKey === `${activePreviewRow.student_id}-${activePreviewRow.week_start}`}
                     onClick={async () => {
-                      await handleSendWhatsApp(previewRow);
+                      await handleSendWhatsApp(activePreviewRow);
                       setPreviewRow(null);
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] text-white text-xs font-bold cursor-pointer"
@@ -576,9 +590,9 @@ export default function WeeklyReportModule() {
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </div>
   );
 }

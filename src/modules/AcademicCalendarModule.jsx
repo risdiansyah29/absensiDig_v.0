@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -24,6 +25,17 @@ import {
 } from '../constants/schoolConfig';
 import { getNationalHolidaysForMonth } from '../constants/nationalHolidays';
 import { formatDateIndo, formatShortDateIndo, getTodayJakartaIso } from '../utils/formatters';
+import { AnimatedModal, AnimatedNumber } from '../components/motion';
+import {
+  EASE_SMOOTH,
+  SPRING_NAV,
+  buttonHover,
+  buttonTap,
+  cardHover,
+  fadeInUp,
+  staggerContainer,
+  staggerItem
+} from '../lib/motion';
 
 const WEEKDAY_HEADERS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
@@ -85,6 +97,7 @@ export default function AcademicCalendarModule() {
     const [y, m] = todayIso.split('-').map(Number);
     return { year: y || 2026, monthIndex: (m ? m - 1 : 11) };
   });
+  const [monthDir, setMonthDir] = useState(1);
   const [selectedDateIso, setSelectedDateIso] = useState('');
   const [listScope, setListScope] = useState('bulan'); // 'bulan' | 'semua'
   const [typeFilter, setTypeFilter] = useState('semua');
@@ -101,17 +114,13 @@ export default function AcademicCalendarModule() {
   const [deleting, setDeleting] = useState(false);
   const [syncingNational, setSyncingNational] = useState(false);
 
-  useEffect(() => {
-    if (!modalOpen && !deleteTarget) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !saving && !deleting) {
-        setModalOpen(false);
-        setDeleteTarget(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [modalOpen, deleteTarget, saving, deleting]);
+  const lastEditingEventRef = useRef(null);
+  if (modalOpen) lastEditingEventRef.current = editingEvent;
+  const renderedEditingEvent = modalOpen ? editingEvent : lastEditingEventRef.current;
+
+  const lastDeleteTargetRef = useRef(null);
+  if (deleteTarget) lastDeleteTargetRef.current = deleteTarget;
+  const activeDeleteTarget = deleteTarget || lastDeleteTargetRef.current;
 
   const activeYearMonth = `${monthCursor.year}-${String(monthCursor.monthIndex + 1).padStart(2, '0')}`;
   const monthLabel = useMemo(() => {
@@ -199,6 +208,7 @@ export default function AcademicCalendarModule() {
   }, [integratedEvents, selectedDateIso, listScope, activeYearMonth, typeFilter]);
 
   const shiftMonth = (delta) => {
+    setMonthDir(delta >= 0 ? 1 : -1);
     setSelectedDateIso('');
     setMonthCursor((prev) => {
       const dt = new Date(Date.UTC(prev.year, prev.monthIndex + delta, 1));
@@ -208,6 +218,7 @@ export default function AcademicCalendarModule() {
 
   const jumpToToday = () => {
     const [y, m] = todayIso.split('-').map(Number);
+    setMonthDir(1);
     setMonthCursor({ year: y, monthIndex: m - 1 });
     setSelectedDateIso('');
   };
@@ -301,7 +312,12 @@ export default function AcademicCalendarModule() {
   return (
     <div className="space-y-5">
       {/* Header Kalender Akademik */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <m.section
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0099A8]/12 text-[#006F7A] border border-[#0099A8]/25">
             <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
@@ -324,11 +340,14 @@ export default function AcademicCalendarModule() {
           {canManage ? (
             <>
               {unsyncedNationalCount > 0 && (
-                <button
+                <m.button
                   type="button"
+                  data-motion-button="true"
                   disabled={syncingNational}
+                  whileHover={syncingNational ? undefined : buttonHover}
+                  whileTap={syncingNational ? undefined : buttonTap}
                   onClick={handleSyncNational}
-                  className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#0099A8]/35 bg-[#0099A8]/10 hover:bg-[#0099A8]/18 disabled:opacity-60 text-[#006F7A] text-xs sm:text-sm font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
+                  className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#0099A8]/35 bg-[#0099A8]/10 hover:bg-[#0099A8]/18 disabled:opacity-60 text-[#006F7A] text-xs sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
                 >
                   {syncingNational ? (
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -336,16 +355,19 @@ export default function AcademicCalendarModule() {
                     <RefreshCw className="w-4 h-4" aria-hidden="true" />
                   )}
                   <span>Sinkronkan Libur Nasional ({unsyncedNationalCount})</span>
-                </button>
+                </m.button>
               )}
-              <button
+              <m.button
                 type="button"
+                data-motion-button="true"
+                whileHover={buttonHover}
+                whileTap={buttonTap}
                 onClick={() => openCreateModal()}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#006F7A] hover:bg-[#005B64] text-white text-xs sm:text-sm font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#006F7A] hover:bg-[#005B64] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>Tambah Acara / Libur</span>
-              </button>
+              </m.button>
             </>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600">
@@ -354,40 +376,66 @@ export default function AcademicCalendarModule() {
             </span>
           )}
         </div>
-      </section>
+      </m.section>
 
       {/* 4 Kartu KPI Bulan Dipilih */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <m.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+      >
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Hari Efektif ({monthLabel})</p>
           <p className="font-display text-2xl font-extrabold text-[#006F7A] mt-1 tabular-nums">
-            {monthStats.effectiveDays} Hari
+            <AnimatedNumber value={monthStats.effectiveDays} suffix=" Hari" />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Hari Libur Bulan Ini</p>
           <p className="font-display text-2xl font-extrabold text-[#B91C1C] mt-1 tabular-nums">
-            {monthStats.holidayEvents}
+            <AnimatedNumber value={monthStats.holidayEvents} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Kegiatan / Ujian Bulan Ini</p>
           <p className="font-display text-2xl font-extrabold text-[#0369A1] mt-1 tabular-nums">
-            {monthStats.specialDays}
+            <AnimatedNumber value={monthStats.specialDays} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Total Agenda TA Aktif</p>
           <p className="font-display text-2xl font-extrabold text-[#1E293B] mt-1 tabular-nums">
-            {monthStats.totalYearEvents}
+            <AnimatedNumber value={monthStats.totalYearEvents} />
           </p>
-        </div>
-      </div>
+        </m.div>
+      </m.div>
 
       {/* Grid Kalender + Daftar Agenda */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Kiri: Grid Kalender Bulanan */}
-        <section className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <m.section
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 overflow-hidden"
+        >
           <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
@@ -451,8 +499,16 @@ export default function AcademicCalendarModule() {
                 <p className="text-sm font-semibold">Memuat kalender akademik...</p>
               </div>
             ) : (
-              <div className="grid grid-cols-7 gap-1.5">
-                {gridCells.map((cell, idx) => {
+              <AnimatePresence mode="wait" initial={false}>
+                <m.div
+                  key={activeYearMonth}
+                  initial={{ opacity: 0, x: monthDir * 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: monthDir * -10 }}
+                  transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                  className="grid grid-cols-7 gap-1.5"
+                >
+                  {gridCells.map((cell, idx) => {
                   if (!cell) {
                     return (
                       <div
@@ -525,7 +581,8 @@ export default function AcademicCalendarModule() {
                     </button>
                   );
                 })}
-              </div>
+                </m.div>
+              </AnimatePresence>
             )}
 
             <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-500">
@@ -543,10 +600,15 @@ export default function AcademicCalendarModule() {
               </span>
             </div>
           </div>
-        </section>
+        </m.section>
 
         {/* Kanan: Daftar Acara & Hari Libur */}
-        <section className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <m.section
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 overflow-hidden"
+        >
           <div className="px-5 py-4 border-b border-slate-100 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -576,30 +638,48 @@ export default function AcademicCalendarModule() {
 
             <div className="flex flex-wrap items-center gap-2">
               {!selectedDateIso && (
-                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setListScope('bulan')}
-                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                      listScope === 'bulan'
-                        ? 'bg-[#0099A8] text-white'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Bulan Ini
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setListScope('semua')}
-                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                      listScope === 'semua'
-                        ? 'bg-[#0099A8] text-white'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Semua Bulan
-                  </button>
-                </div>
+                <LayoutGroup id="calendar-scope">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setListScope('bulan')}
+                      className={`relative px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                        listScope === 'bulan'
+                          ? 'text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {listScope === 'bulan' && (
+                        <m.span
+                          layoutId="calendar-scope-pill"
+                          transition={SPRING_NAV}
+                          className="absolute inset-0 rounded-lg bg-[#0099A8]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">Bulan Ini</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setListScope('semua')}
+                      className={`relative px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                        listScope === 'semua'
+                          ? 'text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {listScope === 'semua' && (
+                        <m.span
+                          layoutId="calendar-scope-pill"
+                          transition={SPRING_NAV}
+                          className="absolute inset-0 rounded-lg bg-[#0099A8]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">Semua Bulan</span>
+                    </button>
+                  </div>
+                </LayoutGroup>
               )}
 
               <select
@@ -705,23 +785,17 @@ export default function AcademicCalendarModule() {
               })}
             </div>
           )}
-        </section>
+        </m.section>
       </div>
 
       {/* Modal Tambah / Edit Acara (Khusus IT) */}
-      {canManage && modalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !saving) setModalOpen(false);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cal-modal-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[92dvh] overflow-y-auto"
-          >
+      <AnimatedModal
+        isOpen={canManage && modalOpen}
+        onClose={() => setModalOpen(false)}
+        disableClose={saving}
+        ariaLabelledBy="cal-modal-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[92dvh] overflow-y-auto"
+      >
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#0099A8]/12 text-[#006F7A] flex items-center justify-center shrink-0">
@@ -729,7 +803,7 @@ export default function AcademicCalendarModule() {
                 </div>
                 <div>
                   <h2 id="cal-modal-title" className="font-display font-extrabold text-base text-[#1E293B]">
-                    {editingEvent ? 'Edit Acara Kalender Akademik' : 'Tambah Acara Kalender Akademik'}
+                    {renderedEditingEvent ? 'Edit Acara Kalender Akademik' : 'Tambah Acara Kalender Akademik'}
                   </h2>
                   <p className="text-xs text-slate-500">
                     Khusus Tim IT • TA {activeAcademicYear?.name || '2026/2027'}
@@ -899,34 +973,28 @@ export default function AcademicCalendarModule() {
                   ) : (
                     <Sparkles className="w-4 h-4" aria-hidden="true" />
                   )}
-                  <span>{editingEvent ? 'Simpan Perubahan' : 'Simpan Acara'}</span>
+                  <span>{renderedEditingEvent ? 'Simpan Perubahan' : 'Simpan Acara'}</span>
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AnimatedModal>
 
       {/* Modal Konfirmasi Hapus (Khusus IT) */}
-      {canManage && deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cal-delete-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4"
-          >
+      <AnimatedModal
+        isOpen={canManage && Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        disableClose={deleting}
+        ariaLabelledBy="cal-delete-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4"
+      >
+        {activeDeleteTarget && (
+          <>
             <h2 id="cal-delete-title" className="font-display font-extrabold text-base text-[#1E293B]">
               Hapus Acara Kalender?
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Anda akan menghapus acara <strong>{deleteTarget.title}</strong> pada tanggal{' '}
-              <strong>{formatShortDateIndo(deleteTarget.event_date)}</strong>. Perubahan ini langsung
+              Anda akan menghapus acara <strong>{activeDeleteTarget.title}</strong> pada tanggal{' '}
+              <strong>{formatShortDateIndo(activeDeleteTarget.event_date)}</strong>. Perubahan ini langsung
               memengaruhi perhitungan Hari Efektif.
             </p>
             <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
@@ -948,9 +1016,9 @@ export default function AcademicCalendarModule() {
                 <span>Hapus Acara</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </div>
   );
 }

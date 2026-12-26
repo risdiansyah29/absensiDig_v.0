@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { UserPlus, X, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { formatPhaseLabel } from '../constants/schoolConfig';
+import { AnimatedModal } from './motion';
 
 /**
  * Modal Tambah Siswa Satuan (Manual) untuk Guru / Wali Kelas, Admin TU, dan Admin IT.
@@ -38,17 +39,6 @@ export default function AddStudentModal({ isOpen, onClose, defaultClassId = '' }
     setErrors({});
   }, [isOpen, defaultClassId, classes]);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !saving) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, saving, onClose]);
-
-  if (!isOpen) return null;
-
   const validate = () => {
     const next = {};
     if (!classId) next.classId = 'Pilih kelas siswa terlebih dahulu.';
@@ -81,18 +71,13 @@ export default function AddStudentModal({ isOpen, onClose, defaultClassId = '' }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
-      }}
+    <AnimatedModal
+      isOpen={isOpen}
+      onClose={onClose}
+      disableClose={saving}
+      ariaLabelledBy="add-student-title"
+      panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[92dvh] overflow-y-auto"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-student-title"
-        className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[92dvh] overflow-y-auto"
-      >
         <div className="px-5 py-4 bg-[#0099A8] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <UserPlus className="w-5 h-5" aria-hidden="true" />
@@ -278,7 +263,6 @@ export default function AddStudentModal({ isOpen, onClose, defaultClassId = '' }
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </AnimatedModal>
   );
 }

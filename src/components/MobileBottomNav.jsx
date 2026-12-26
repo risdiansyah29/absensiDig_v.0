@@ -1,4 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import {
   LayoutDashboard,
   ClipboardCheck,
@@ -18,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { getInitials } from '../utils/formatters';
+import { AnimatedDrawer } from './motion';
+import { EASE_SMOOTH, SPRING_NAV, SPRING_SNAPPY, tapScaleNav } from '../lib/motion';
 
 /**
  * Bottom Navigation Bar khusus tampilan smartphone (< 768px / `md:hidden`).
@@ -37,15 +40,11 @@ export default function MobileBottomNav() {
   } = useSchool();
 
   const [openSheet, setOpenSheet] = useState(null); // null | 'absensi' | 'profil'
-
-  useEffect(() => {
-    if (!openSheet) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setOpenSheet(null);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [openSheet]);
+  const lastSheetRef = useRef('profil');
+  if (openSheet) {
+    lastSheetRef.current = openSheet;
+  }
+  const renderedSheet = openSheet || lastSheetRef.current;
 
   const isParent = Boolean(currentRole?.isParentPortal);
   const isUks = profile?.role === 'uks';
@@ -73,7 +72,7 @@ export default function MobileBottomNav() {
           id: 'home',
           label: 'Beranda',
           Icon: Home,
-          active: activeModule === 'parent_portal',
+          active: activeModule === 'parent_portal' && !openSheet,
           badge: 0,
           onClick: () => {
             setOpenSheet(null);
@@ -135,8 +134,8 @@ export default function MobileBottomNav() {
         Icon: ClipboardCheck,
         active:
           openSheet === 'absensi' ||
-          activeModule === 'absensi_harian' ||
-          activeModule.startsWith('export_csv'),
+          (!openSheet &&
+            (activeModule === 'absensi_harian' || activeModule.startsWith('export_csv'))),
         badge: unrecordedCount,
         onClick: () => {
           if (currentRole.canExportImportCsv) {
@@ -154,7 +153,10 @@ export default function MobileBottomNav() {
         id: 'raport',
         label: 'Raport',
         Icon: FileBarChart,
-        active: (activeModule === 'rapor_report' || activeModule === 'weekly_report') && !openSheet,
+        active:
+          ((activeModule === 'rapor_report' && homeModule !== 'rapor_report') ||
+            activeModule === 'weekly_report') &&
+          !openSheet,
         badge: 0,
         onClick: () => {
           setOpenSheet(null);
@@ -167,7 +169,7 @@ export default function MobileBottomNav() {
         Icon: User,
         active:
           openSheet === 'profil' ||
-          ['teachers', 'schedule_settings', 'audit_log'].includes(activeModule),
+          (!openSheet && ['teachers', 'schedule_settings', 'audit_log'].includes(activeModule)),
         badge: 0,
         onClick: () => setOpenSheet((prev) => (prev === 'profil' ? null : 'profil'))
       }
@@ -193,22 +195,17 @@ export default function MobileBottomNav() {
   return (
     <>
       {/* Bottom Sheet Cepat (Absensi / Profil & Pengaturan) */}
-      {openSheet && (
-        <div className="md:hidden fixed inset-0 z-40 flex items-end">
-          <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
-            onClick={() => setOpenSheet(null)}
-            aria-hidden="true"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={openSheet === 'absensi' ? 'Menu cepat absensi' : 'Profil dan pengaturan'}
-            className="relative z-10 w-full bg-white rounded-t-3xl border-t border-slate-100 shadow-2xl px-5 pt-4 pb-24 space-y-4"
-          >
+      <AnimatedDrawer
+        isOpen={Boolean(openSheet)}
+        onClose={() => setOpenSheet(null)}
+        side="bottom"
+        wrapperClassName="md:hidden z-40"
+        panelClassName="w-full bg-white rounded-t-3xl border-t border-slate-100 shadow-2xl px-5 pt-4 pb-24 space-y-4"
+        ariaLabel={renderedSheet === 'absensi' ? 'Menu cepat absensi' : 'Profil dan pengaturan'}
+      >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-base font-extrabold text-[#1E293B]">
-                {openSheet === 'absensi' ? 'Menu Absensi & Ekspor' : 'Profil & Pengaturan'}
+                {renderedSheet === 'absensi' ? 'Menu Absensi & Ekspor' : 'Profil & Pengaturan'}
               </h2>
               <button
                 type="button"
@@ -220,7 +217,7 @@ export default function MobileBottomNav() {
               </button>
             </div>
 
-            {openSheet === 'absensi' ? (
+            {renderedSheet === 'absensi' ? (
               <div className="space-y-2">
                 {currentRole.canAccessAttendance && (
                   <button
@@ -342,47 +339,65 @@ export default function MobileBottomNav() {
                 </button>
               </div>
             )}
-          </div>
-        </div>
-      )}
+      </AnimatedDrawer>
 
       {/* Bottom Navigation Bar (Smartphone < 768px) */}
       <nav
         aria-label="Navigasi bawah mobile"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md rounded-t-3xl border-t border-slate-100 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-[env(safe-area-inset-bottom)]"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-50 bg-white rounded-t-3xl border-t border-slate-100 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="h-16 px-4 flex items-center justify-around">
-          {navItems.map((item) => {
-            const Icon = item.Icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.onClick}
-                aria-label={item.label}
-                aria-current={item.active ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center min-w-[56px] min-h-[44px] py-1 px-2 rounded-2xl active:scale-95 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
-                  item.active ? 'text-[#0099A8]' : 'text-slate-400 hover:text-slate-600'
-                }`}
-              >
-                <span className="relative inline-flex items-center justify-center">
-                  <Icon className="w-6 h-6" strokeWidth={item.active ? 2.4 : 1.9} aria-hidden="true" />
-                  {item.badge > 0 && (
-                    <span className="bg-[#E31E24] text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center absolute -top-1.5 -right-2 tabular-nums shadow-xs">
-                      {item.badge > 99 ? '99+' : item.badge}
-                    </span>
-                  )}
-                </span>
-                <span
-                  className={`mt-1 w-1.5 h-1.5 rounded-full transition-opacity ${
-                    item.active ? 'bg-[#0099A8] opacity-100' : 'opacity-0'
+        <LayoutGroup id="mobile-bottom-nav">
+          <div className="h-16 px-4 flex items-center justify-around">
+            {navItems.map((item) => {
+              const Icon = item.Icon;
+              return (
+                <m.button
+                  key={item.id}
+                  type="button"
+                  data-motion-button="true"
+                  whileTap={tapScaleNav}
+                  onClick={item.onClick}
+                  aria-label={item.label}
+                  aria-current={item.active ? 'page' : undefined}
+                  className={`relative flex flex-col items-center justify-center min-w-[56px] min-h-[44px] py-1 px-2 rounded-2xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
+                    item.active ? 'text-[#0099A8]' : 'text-slate-400 hover:text-slate-600'
                   }`}
-                  aria-hidden="true"
-                />
-              </button>
-            );
-          })}
-        </div>
+                >
+                  <m.span
+                    animate={{ scale: item.active ? 1.1 : 1, y: item.active ? -1 : 0 }}
+                    transition={SPRING_SNAPPY}
+                    className="relative inline-flex items-center justify-center"
+                  >
+                    <Icon className="w-6 h-6" strokeWidth={item.active ? 2.4 : 1.9} aria-hidden="true" />
+                    <AnimatePresence>
+                      {item.badge > 0 && (
+                        <m.span
+                          key="badge"
+                          initial={{ scale: 0.6, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          exit={{ scale: 0.6, opacity: 0 }}
+                          transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                          className="bg-[#E31E24] text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center absolute -top-1.5 -right-2 tabular-nums shadow-xs"
+                        >
+                          {item.badge > 99 ? '99+' : item.badge}
+                        </m.span>
+                      )}
+                    </AnimatePresence>
+                  </m.span>
+                  <span className="mt-1 h-1.5 flex items-center justify-center" aria-hidden="true">
+                    {item.active && (
+                      <m.span
+                        layoutId="active-mobile-tab"
+                        transition={SPRING_NAV}
+                        className="w-1.5 h-1.5 rounded-full bg-[#0099A8]"
+                      />
+                    )}
+                  </span>
+                </m.button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
       </nav>
     </>
   );

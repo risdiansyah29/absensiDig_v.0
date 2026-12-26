@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   Eye,
   EyeOff,
@@ -17,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { LOGIN_ROLE_CARDS, getRoleConfig } from '../constants/schoolConfig';
 import BinekasLogo from '../components/BinekasLogo';
+import { EASE_SMOOTH, buttonHover, buttonTap, fadeInUp, tapScaleSubtle } from '../lib/motion';
 
 // Akun demo sementara untuk semua 5 peran (hanya di halaman login)
 const DEMO_ACCOUNTS_BY_ROLE = {
@@ -142,8 +144,13 @@ export default function LoginPage({ onNotify }) {
           </div>
         )}
 
-        {/* Kartu Login Utama */}
-        <main className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        {/* Kartu Login Utama — catatan: jangan bungkus widget CAPTCHA/Turnstile masa depan dalam animasi scale/layout berulang */}
+        <m.main
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm overflow-hidden"
+        >
           {/* Garis Aksen 5 Warna Sekolah Binekas */}
           <div className="grid grid-cols-5 h-1.5" aria-hidden="true">
             <div className="bg-[#76BC21]" />
@@ -236,32 +243,49 @@ export default function LoginPage({ onNotify }) {
                 </div>
               </div>
 
-              {showForgotHelp && (
-                <div className="p-3.5 rounded-xl bg-[#0099A8]/[0.06] border border-[#0099A8]/25 text-xs text-slate-700 flex items-start gap-2.5">
-                  <Info className="w-4 h-4 text-[#0099A8] shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="leading-relaxed">
-                    Hubungi Operator Tata Usaha atau Tim IT Sekolah Binekas untuk mengatur ulang kata
-                    sandi akun Anda.
-                  </p>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {showForgotHelp && (
+                  <m.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                    className="p-3.5 rounded-xl bg-[#0099A8]/[0.06] border border-[#0099A8]/25 text-xs text-slate-700 flex items-start gap-2.5"
+                  >
+                    <Info className="w-4 h-4 text-[#0099A8] shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="leading-relaxed">
+                      Hubungi Operator Tata Usaha atau Tim IT Sekolah Binekas untuk mengatur ulang kata
+                      sandi akun Anda.
+                    </p>
+                  </m.div>
+                )}
+              </AnimatePresence>
 
               {/* Pesan Error */}
-              {authError && (
-                <div
-                  role="alert"
-                  className="p-3.5 rounded-xl bg-[#E31E24]/[0.07] border border-[#E31E24]/25 text-xs sm:text-sm text-[#B91C1C] font-semibold flex items-center gap-2.5"
-                >
-                  <AlertCircle className="w-4 h-4 text-[#E31E24] shrink-0" aria-hidden="true" />
-                  <span>{authError}</span>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {authError && (
+                  <m.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-[#E31E24]/[0.07] border border-[#E31E24]/25 text-xs sm:text-sm text-[#B91C1C] font-semibold flex items-center gap-2.5"
+                  >
+                    <AlertCircle className="w-4 h-4 text-[#E31E24] shrink-0" aria-hidden="true" />
+                    <span>{authError}</span>
+                  </m.div>
+                )}
+              </AnimatePresence>
 
               {/* Tombol Masuk Utama */}
-              <button
+              <m.button
                 type="submit"
+                data-motion-button="true"
                 disabled={!isConfigured || submitting}
-                className="w-full py-3.5 px-5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-[0.99] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] focus-visible:ring-offset-2"
+                whileHover={!isConfigured || submitting ? undefined : buttonHover}
+                whileTap={!isConfigured || submitting ? undefined : buttonTap}
+                className="w-full py-3.5 px-5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] focus-visible:ring-offset-2"
               >
                 {submitting ? (
                   <>
@@ -274,7 +298,7 @@ export default function LoginPage({ onNotify }) {
                     <span>Masuk Sekarang</span>
                   </>
                 )}
-              </button>
+              </m.button>
             </form>
 
             {/* Panel Pilihan Peran Pengguna (5 Peran) */}
@@ -289,58 +313,74 @@ export default function LoginPage({ onNotify }) {
                   <Sparkles className="w-4 h-4 text-[#0099A8]" aria-hidden="true" />
                   <span>Pilih Peran Pengguna (5 Peran)</span>
                 </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-slate-400 transition-transform ${
-                    showRoleDrawer ? 'rotate-180 text-[#0099A8]' : ''
-                  }`}
+                <m.span
+                  animate={{ rotate: showRoleDrawer ? 180 : 0 }}
+                  transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                  className="inline-flex shrink-0"
                   aria-hidden="true"
-                />
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 ${
+                      showRoleDrawer ? 'text-[#0099A8]' : 'text-slate-400'
+                    }`}
+                  />
+                </m.span>
               </button>
 
-              {showRoleDrawer && (
-                <div className="mt-3 space-y-2.5">
-                  <p className="text-[11px] text-slate-500 px-1 leading-relaxed">
-                    Pilih peran sesuai akun yang terdaftar di Manajemen Akun (opsional). Jika peran
-                    dipilih, akun hanya dapat masuk apabila sesuai dengan perannya.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {LOGIN_ROLE_CARDS.map((roleCard) => {
-                      const roleCfg = getRoleConfig(roleCard.roleId);
-                      const isSelected = selectedRoleId === roleCard.roleId;
-                      return (
-                        <button
-                          key={roleCard.roleId}
-                          type="button"
-                          disabled={!isConfigured || submitting}
-                          aria-pressed={isSelected}
-                          onClick={() => handleSelectRole(roleCard)}
-                          className={`text-left min-h-[60px] p-3.5 rounded-xl border transition active:scale-[0.99] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
-                            isSelected
-                              ? 'border-[#0099A8] bg-[#0099A8]/[0.07] ring-1 ring-[#0099A8]'
-                              : 'border-slate-200 bg-white hover:border-[#0099A8]/50 hover:bg-[#0099A8]/[0.03]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs sm:text-sm font-extrabold text-[#1E293B] truncate">
-                              {roleCard.label}
-                            </span>
-                            <span
-                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${roleCfg.dotClass}`}
-                              aria-hidden="true"
-                            />
-                          </div>
-                          <p className="text-[11px] font-medium text-slate-600 mt-1 truncate">
-                            {roleCard.note}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {showRoleDrawer && (
+                  <m.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                    className="mt-3 space-y-2.5"
+                  >
+                    <p className="text-[11px] text-slate-500 px-1 leading-relaxed">
+                      Pilih peran sesuai akun yang terdaftar di Manajemen Akun (opsional). Jika peran
+                      dipilih, akun hanya dapat masuk apabila sesuai dengan perannya.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {LOGIN_ROLE_CARDS.map((roleCard) => {
+                        const roleCfg = getRoleConfig(roleCard.roleId);
+                        const isSelected = selectedRoleId === roleCard.roleId;
+                        return (
+                          <m.button
+                            key={roleCard.roleId}
+                            type="button"
+                            data-motion-button="true"
+                            disabled={!isConfigured || submitting}
+                            aria-pressed={isSelected}
+                            whileTap={!isConfigured || submitting ? undefined : tapScaleSubtle}
+                            onClick={() => handleSelectRole(roleCard)}
+                            className={`text-left min-h-[60px] p-3.5 rounded-xl border transition-colors disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
+                              isSelected
+                                ? 'border-[#0099A8] bg-[#0099A8]/[0.07] ring-1 ring-[#0099A8]'
+                                : 'border-slate-200 bg-white hover:border-[#0099A8]/50 hover:bg-[#0099A8]/[0.03]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs sm:text-sm font-extrabold text-[#1E293B] truncate">
+                                {roleCard.label}
+                              </span>
+                              <span
+                                className={`w-2.5 h-2.5 rounded-full shrink-0 ${roleCfg.dotClass}`}
+                                aria-hidden="true"
+                              />
+                            </div>
+                            <p className="text-[11px] font-medium text-slate-600 mt-1 truncate">
+                              {roleCard.note}
+                            </p>
+                          </m.button>
+                        );
+                      })}
+                    </div>
+                  </m.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
-        </main>
+        </m.main>
       </div>
     </div>
   );

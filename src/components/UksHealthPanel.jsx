@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { m } from 'motion/react';
 import {
   Stethoscope,
   HeartPulse,
@@ -25,6 +26,15 @@ import { formatShortDateIndo, getInitials } from '../utils/formatters';
 import { resolveStudentParentContact, normalizeWhatsAppPhone } from '../utils/whatsapp';
 import { fetchStudentHealthSummary } from '../services/reportService';
 import { translateSupabaseError } from '../services/errorTranslator';
+import { AnimatedModal, AnimatedNumber } from './motion';
+import {
+  buttonHover,
+  buttonTap,
+  cardHover,
+  fadeInUp,
+  staggerContainer,
+  staggerItem
+} from '../lib/motion';
 
 function buildUksWaMessage(item, rec, contactName) {
   const dateText = rec?.attendance_date
@@ -63,6 +73,7 @@ function buildUksWaMessage(item, rec, contactName) {
  */
 export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = '' }) {
   const {
+    profile,
     currentRole,
     students,
     dataVersion,
@@ -98,6 +109,14 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
   });
   const [waError, setWaError] = useState('');
 
+  const lastEditingTargetRef = useRef(null);
+  if (editingTarget) lastEditingTargetRef.current = editingTarget;
+  const activeEditingTarget = editingTarget || lastEditingTargetRef.current;
+
+  const lastWaTargetRef = useRef(null);
+  if (waTarget) lastWaTargetRef.current = waTarget;
+  const activeWaTarget = waTarget || lastWaTargetRef.current;
+
   const canEdit = Boolean(currentRole?.canEditUksFollowUp);
   const canSendWa = Boolean(currentRole?.canSendNotifications);
 
@@ -119,6 +138,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
   };
 
   useEffect(() => {
+    if (!profile?.id) return undefined;
     let active = true;
     const loadHealth = async () => {
       setLoading(true);
@@ -137,21 +157,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
     return () => {
       active = false;
     };
-  }, [selectedClass, dataVersion, addToast]);
-
-  useEffect(() => {
-    if (!editingTarget && !waTarget) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key !== 'Escape') return;
-      if (waTarget && !sendingWa) {
-        setWaTarget(null);
-      } else if (editingTarget && !saving) {
-        setEditingTarget(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingTarget, saving, waTarget, sendingWa]);
+  }, [profile?.id, selectedClass, dataVersion, addToast]);
 
   const filteredSummaries = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -276,7 +282,12 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
   return (
     <div className="space-y-5">
       {/* Banner Informasi UKS */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <m.div
+        variants={fadeInUp}
+        initial="hidden"
+        animate="visible"
+        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#76BC21]/15 text-[#3F6B0B] flex items-center justify-center shrink-0">
             <Stethoscope className="w-5 h-5" aria-hidden="true" />
@@ -299,35 +310,56 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
             <span>Akses UKS khusus data kesehatan &amp; tindak lanjut</span>
           </div>
         )}
-      </div>
+      </m.div>
 
       {/* 4 Kartu KPI UKS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <m.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+      >
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Siswa Tercatat Sakit</p>
           <p className="font-display text-2xl font-extrabold text-[#1E293B] mt-1 tabular-nums">
-            {kpi.totalStudents}
+            <AnimatedNumber value={kpi.totalStudents} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Total Hari Sakit</p>
           <p className="font-display text-2xl font-extrabold text-[#B91C1C] mt-1 tabular-nums">
-            {kpi.totalSickDays}
+            <AnimatedNumber value={kpi.totalSickDays} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Perlu Pemantauan / Penanganan</p>
           <p className="font-display text-2xl font-extrabold text-[#B54708] mt-1 tabular-nums">
-            {kpi.needAttention}
+            <AnimatedNumber value={kpi.needAttention} />
           </p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        </m.div>
+        <m.div
+          variants={staggerItem}
+          whileHover={cardHover}
+          className="bg-white rounded-2xl border border-slate-200 p-4"
+        >
           <p className="text-xs font-semibold text-slate-500">Sudah Ditangani</p>
           <p className="font-display text-2xl font-extrabold text-[#3F6B0B] mt-1 tabular-nums">
-            {kpi.handled}
+            <AnimatedNumber value={kpi.handled} />
           </p>
-        </div>
-      </div>
+        </m.div>
+      </m.div>
 
       {/* Daftar Kartu Siswa Sakit */}
       {loading ? (
@@ -346,7 +378,12 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <m.div
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          className="space-y-4"
+        >
           {filteredSummaries.map((item) => {
             const statusMeta = getUksStatusMeta(item.latest_uks_followup_status);
             const records = Array.isArray(item.health_records) ? item.health_records : [];
@@ -412,24 +449,30 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {canSendWa && (
-                      <button
+                      <m.button
                         type="button"
+                        data-motion-button="true"
+                        whileHover={buttonHover}
+                        whileTap={buttonTap}
                         onClick={() => openWaModal(item)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] text-white text-xs sm:text-sm font-bold transition cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#76BC21] hover:bg-[#65A31B] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
                       >
                         <Send className="w-4 h-4" aria-hidden="true" />
                         <span>Kirim WA Orang Tua</span>
-                      </button>
+                      </m.button>
                     )}
                     {canEdit && (
-                      <button
+                      <m.button
                         type="button"
+                        data-motion-button="true"
+                        whileHover={buttonHover}
+                        whileTap={buttonTap}
                         onClick={() => openEditModal(item)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] text-white text-xs sm:text-sm font-bold transition cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0099A8] hover:bg-[#007E8B] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
                       >
                         <ClipboardEdit className="w-4 h-4" aria-hidden="true" />
                         <span>Perbarui Tindak Lanjut UKS</span>
-                      </button>
+                      </m.button>
                     )}
                   </div>
                 </div>
@@ -494,23 +537,19 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
               </article>
             );
           })}
-        </div>
+        </m.div>
       )}
 
       {/* Modal Edit Tindak Lanjut UKS (Hanya Kolom Kesehatan) */}
-      {editingTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setEditingTarget(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="uks-modal-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden"
-          >
+      <AnimatedModal
+        isOpen={Boolean(editingTarget)}
+        onClose={() => setEditingTarget(null)}
+        disableClose={saving}
+        ariaLabelledBy="uks-modal-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden"
+      >
+        {activeEditingTarget && (
+          <>
             <div className="flex items-start justify-between gap-3 p-5 border-b border-slate-100">
               <div className="space-y-1">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#76BC21]/15 text-[#3F6B0B] border border-[#76BC21]/30">
@@ -518,15 +557,16 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                   <span>Tindak Lanjut UKS</span>
                 </span>
                 <h3 id="uks-modal-title" className="font-display text-lg font-extrabold text-[#1E293B]">
-                  {editingTarget.student_name}
+                  {activeEditingTarget.student_name}
                 </h3>
                 <p className="text-xs text-slate-500 tabular-nums">
-                  {editingTarget.class_name} • Tanggal Sakit:{' '}
+                  {activeEditingTarget.class_name} • Tanggal Sakit:{' '}
                   {formatShortDateIndo(formState.attendanceDate)}
                 </p>
               </div>
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setEditingTarget(null)}
                 aria-label="Tutup form UKS"
                 className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 cursor-pointer"
@@ -536,8 +576,8 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
             </div>
 
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
-              {Array.isArray(editingTarget.health_records) &&
-                editingTarget.health_records.length > 1 && (
+              {Array.isArray(activeEditingTarget.health_records) &&
+                activeEditingTarget.health_records.length > 1 && (
                   <div>
                     <label
                       htmlFor="uks-record-date"
@@ -549,7 +589,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                       id="uks-record-date"
                       value={formState.attendanceId}
                       onChange={(e) => {
-                        const found = editingTarget.health_records.find(
+                        const found = activeEditingTarget.health_records.find(
                           (r) => r.attendance_id === e.target.value
                         );
                         if (found) {
@@ -564,7 +604,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                       }}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs sm:text-sm font-semibold text-[#1E293B]"
                     >
-                      {editingTarget.health_records.map((r) => (
+                      {activeEditingTarget.health_records.map((r) => (
                         <option key={r.attendance_id} value={r.attendance_id}>
                           {formatShortDateIndo(r.attendance_date)} —{' '}
                           {getUksStatusMeta(r.uks_followup_status).label}
@@ -638,6 +678,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
               <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setEditingTarget(null)}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
@@ -657,24 +698,20 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
 
       {/* Modal Kirim Pesan WhatsApp Orang Tua (Khusus UKS) */}
-      {waTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !sendingWa) setWaTarget(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="uks-wa-modal-title"
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden"
-          >
+      <AnimatedModal
+        isOpen={Boolean(waTarget)}
+        onClose={() => setWaTarget(null)}
+        disableClose={sendingWa}
+        ariaLabelledBy="uks-wa-modal-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden"
+      >
+        {activeWaTarget && (
+          <>
             <div className="flex items-start justify-between gap-3 p-5 border-b border-slate-100">
               <div className="space-y-1">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[#76BC21]/15 text-[#3F6B0B] border border-[#76BC21]/30">
@@ -685,7 +722,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                   Kirim WhatsApp ke Orang Tua
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {waTarget.student_name} • {waTarget.class_name}
+                  {activeWaTarget.student_name} • {activeWaTarget.class_name}
                 </p>
               </div>
               <button
@@ -700,7 +737,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
             </div>
 
             <form onSubmit={handleSubmitWa} className="p-5 space-y-4">
-              {Array.isArray(waTarget.health_records) && waTarget.health_records.length > 1 && (
+              {Array.isArray(activeWaTarget.health_records) && activeWaTarget.health_records.length > 1 && (
                 <div>
                   <label
                     htmlFor="uks-wa-date"
@@ -712,7 +749,7 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                     id="uks-wa-date"
                     value={waForm.attendanceId}
                     onChange={(e) => {
-                      const found = waTarget.health_records.find(
+                      const found = activeWaTarget.health_records.find(
                         (r) => r.attendance_id === e.target.value
                       );
                       if (found) {
@@ -720,13 +757,13 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                           ...prev,
                           attendanceId: found.attendance_id,
                           attendanceDate: found.attendance_date,
-                          messageBody: buildUksWaMessage(waTarget, found, prev.parentName)
+                          messageBody: buildUksWaMessage(activeWaTarget, found, prev.parentName)
                         }));
                       }
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-[#F8FAFC] text-xs sm:text-sm font-semibold text-[#1E293B]"
                   >
-                    {waTarget.health_records.map((r) => (
+                    {activeWaTarget.health_records.map((r) => (
                       <option key={r.attendance_id} value={r.attendance_id}>
                         {formatShortDateIndo(r.attendance_date)} —{' '}
                         {getUksStatusMeta(r.uks_followup_status).label}
@@ -843,9 +880,9 @@ export default function UksHealthPanel({ selectedClass = 'semua', searchQuery = 
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
     </div>
   );
 }

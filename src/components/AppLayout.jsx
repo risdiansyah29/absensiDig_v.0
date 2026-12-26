@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import {
   Menu,
   X,
   ChevronDown,
-  ChevronRight,
   ChevronLeft,
+  ChevronRight,
   Pin,
   PinOff,
   ClipboardCheck,
@@ -30,6 +31,14 @@ import { useTheme } from '../context/ThemeContext';
 import { getInitials } from '../utils/formatters';
 import BinekasLogo from './BinekasLogo';
 import MobileBottomNav from './MobileBottomNav';
+import { AnimatedDrawer, AnimatedModal } from './motion';
+import {
+  EASE_SMOOTH,
+  SPRING_NAV,
+  SPRING_SNAPPY,
+  buttonHover,
+  buttonTap
+} from '../lib/motion';
 
 const PAGE_META = {
   absensi_harian: {
@@ -102,7 +111,7 @@ export default function AppLayout({ children }) {
   } = useSchool();
 
   const { isDark, toggleTheme } = useTheme();
-  const canManageAcademicYear = ['admin_it', 'manajemen'].includes(profile?.role);
+  const canManageAcademicYear = ['admin_it', 'admin_tu'].includes(profile?.role);
   const [addTaOpen, setAddTaOpen] = useState(false);
   const [taName, setTaName] = useState('2027/2028');
   const [taSemester, setTaSemester] = useState('1');
@@ -112,10 +121,10 @@ export default function AppLayout({ children }) {
   const [taSaving, setTaSaving] = useState(false);
 
   const updateDefaultDatesForTa = (nextName, nextSem) => {
-    const m = /^(\d{4})\/(\d{4})$/.exec(String(nextName).trim());
-    if (!m) return;
-    const y1 = Number(m[1]);
-    const y2 = Number(m[2]);
+    const match = /^(\d{4})\/(\d{4})$/.exec(String(nextName).trim());
+    if (!match) return;
+    const y1 = Number(match[1]);
+    const y2 = Number(match[2]);
     if (String(nextSem) === '2') {
       setTaStartDate(`${y2}-01-05`);
       setTaEndDate(`${y2}-06-19`);
@@ -146,6 +155,22 @@ export default function AppLayout({ children }) {
   const [isFocusedWithin, setIsFocusedWithin] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const desktopSidebarRef = useRef(null);
+
+  useEffect(() => {
+    if (isPinned || (!isHovered && !isFocusedWithin)) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsHovered(false);
+        setIsFocusedWithin(false);
+        if (desktopSidebarRef.current?.contains(document.activeElement)) {
+          document.activeElement.blur();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPinned, isHovered, isFocusedWithin]);
 
   const navGroups = useMemo(() => {
     if (currentRole.isParentPortal || profile?.role === 'uks') return [];
@@ -200,23 +225,6 @@ export default function AppLayout({ children }) {
     }
   }, [navGroups, normalizedActiveModule]);
 
-  useEffect(() => {
-    if (!mobileDrawerOpen) return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setMobileDrawerOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [mobileDrawerOpen]);
-
   const isSidebarExpanded = isPinned || isHovered || isFocusedWithin;
 
   const displayName = profile?.full_name || 'Pengguna Sekolah Binekas';
@@ -264,6 +272,12 @@ export default function AppLayout({ children }) {
       }
       return;
     }
+    if (!isGroupActive && !openGroups[group.key]) {
+      setOpenGroups((prev) => ({ ...prev, [group.key]: true }));
+      setActiveModule(group.children[0].id);
+      if (isMobile) setMobileDrawerOpen(false);
+      return;
+    }
     setOpenGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }));
   };
 
@@ -304,11 +318,14 @@ export default function AppLayout({ children }) {
     return items;
   }, [currentRole, profile?.role]);
 
-  const renderNavItems = ({ expanded, isMobile = false }) => {
+  const renderNavItems = ({ expanded, isMobile = false, useLayoutPill = true }) => {
     return (
-      <nav aria-label="Menu utama aplikasi" className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
+      <nav
+        aria-label="Menu utama aplikasi"
+        className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-1.5"
+      >
         {expanded && (
-          <p className="px-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <p className="px-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap truncate">
             Menu Portal
           </p>
         )}
@@ -319,6 +336,7 @@ export default function AppLayout({ children }) {
           const isGroupActive = group.children.some((c) => c.id === normalizedActiveModule);
           const isGroupOpen = Boolean(openGroups[group.key]);
           const showChildren = expanded && isGroupOpen;
+          const showGroupPill = isGroupActive && !showChildren;
 
           return (
             <div key={group.key}>
@@ -328,72 +346,125 @@ export default function AppLayout({ children }) {
                 aria-expanded={showChildren}
                 aria-label={!expanded ? group.label : undefined}
                 title={!expanded ? group.label : undefined}
-                className={`flex items-center rounded-xl transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
+                className={`relative flex items-center rounded-xl transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
                   expanded ? 'w-full px-3 py-2.5 justify-between gap-2.5' : 'w-12 h-11 mx-auto justify-center'
                 } ${
                   isGroupActive
-                    ? 'bg-[#0099A8]/12 text-[#006F7A] font-bold'
+                    ? showChildren
+                      ? 'bg-[#0099A8]/8 text-[#006F7A] font-bold'
+                      : 'text-[#006F7A] font-bold'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-semibold'
                 }`}
               >
-                <span className="flex items-center gap-3 min-w-0">
+                {showGroupPill &&
+                  (useLayoutPill ? (
+                    <m.span
+                      layoutId="active-sidebar-pill"
+                      transition={SPRING_NAV}
+                      className="absolute inset-0 rounded-xl bg-[#0099A8]/12"
+                      aria-hidden="true"
+                    >
+                      {expanded && (
+                        <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#0099A8]" />
+                      )}
+                    </m.span>
+                  ) : (
+                    <span
+                      className="absolute inset-0 rounded-xl bg-[#0099A8]/12"
+                      aria-hidden="true"
+                    >
+                      {expanded && (
+                        <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#0099A8]" />
+                      )}
+                    </span>
+                  ))}
+
+                <span className="relative z-10 flex items-center gap-3 min-w-0">
                   <GroupIcon
                     className={`w-5 h-5 shrink-0 ${
                       isGroupActive ? 'text-[#0099A8]' : 'text-slate-500'
                     }`}
                     aria-hidden="true"
                   />
-                  {expanded && <span className="text-sm truncate">{group.label}</span>}
+                  {expanded && (
+                    <span className="text-sm whitespace-nowrap truncate">{group.label}</span>
+                  )}
                 </span>
 
                 {expanded && (
-                  <ChevronDown
-                    className={`w-4 h-4 shrink-0 text-slate-400 transition-transform duration-200 ${
-                      isGroupOpen ? 'rotate-180 text-[#0099A8]' : ''
-                    }`}
+                  <m.span
+                    animate={{ rotate: isGroupOpen ? 180 : 0 }}
+                    transition={{ duration: 0.18, ease: EASE_SMOOTH }}
+                    className="relative z-10 inline-flex shrink-0"
                     aria-hidden="true"
-                  />
+                  >
+                    <ChevronDown
+                      className={`w-4 h-4 ${
+                        isGroupOpen ? 'text-[#0099A8]' : 'text-slate-400'
+                      }`}
+                    />
+                  </m.span>
                 )}
               </button>
 
-              <div
-                className={`grid transition-all duration-200 ease-out ${
-                  showChildren
-                    ? 'grid-rows-[1fr] opacity-100 mt-1'
-                    : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-                }`}
-                aria-hidden={!showChildren}
-              >
-                <div className="overflow-hidden">
-                  <div className="ml-5 pl-3 border-l-2 border-[#0099A8]/30 space-y-1 py-0.5">
-                    {group.children.map((child) => {
-                      const ChildIcon = child.Icon;
-                      const isChildActive = normalizedActiveModule === child.id;
-                      return (
-                        <button
-                          key={child.id}
-                          type="button"
-                          tabIndex={showChildren ? 0 : -1}
-                          onClick={() => handleSelectModule(child.id, isMobile)}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
-                            isChildActive
-                              ? 'bg-[#0099A8]/12 text-[#006F7A] font-bold'
-                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
-                          }`}
-                        >
-                          <ChildIcon
-                            className={`w-4 h-4 shrink-0 ${
-                              isChildActive ? 'text-[#0099A8]' : 'text-slate-400'
+              <AnimatePresence initial={false}>
+                {showChildren && (
+                  <m.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                    className="mt-1 overflow-hidden"
+                  >
+                    <div className="ml-5 pl-3 border-l-2 border-[#0099A8]/30 space-y-1 py-0.5">
+                      {group.children.map((child) => {
+                        const ChildIcon = child.Icon;
+                        const isChildActive = normalizedActiveModule === child.id;
+                        return (
+                          <button
+                            key={child.id}
+                            type="button"
+                            onClick={() => handleSelectModule(child.id, isMobile)}
+                            className={`relative w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
+                              isChildActive
+                                ? 'text-[#006F7A] font-bold'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                             }`}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{child.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+                          >
+                            {isChildActive &&
+                              (useLayoutPill ? (
+                                <m.span
+                                  layoutId="active-sidebar-pill"
+                                  transition={SPRING_NAV}
+                                  className="absolute inset-0 rounded-lg bg-[#0099A8]/12"
+                                  aria-hidden="true"
+                                >
+                                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#0099A8]" />
+                                </m.span>
+                              ) : (
+                                <span
+                                  className="absolute inset-0 rounded-lg bg-[#0099A8]/12"
+                                  aria-hidden="true"
+                                >
+                                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#0099A8]" />
+                                </span>
+                              ))}
+                            <ChildIcon
+                              className={`relative z-10 w-4 h-4 shrink-0 ${
+                                isChildActive ? 'text-[#0099A8]' : 'text-slate-400'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="relative z-10 whitespace-nowrap truncate">
+                              {child.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </m.div>
+                )}
+              </AnimatePresence>
             </div>
           );
         })}
@@ -413,21 +484,41 @@ export default function AppLayout({ children }) {
                 expanded ? 'w-full px-3 py-2.5 gap-3' : 'w-12 h-11 mx-auto justify-center'
               } ${
                 isActive
-                  ? 'bg-[#0099A8]/12 text-[#006F7A] font-bold'
+                  ? 'text-[#006F7A] font-bold'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-semibold'
               }`}
             >
-              {isActive && expanded && (
-                <span
-                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#0099A8]"
-                  aria-hidden="true"
-                />
-              )}
+              {isActive &&
+                (useLayoutPill ? (
+                  <m.span
+                    layoutId="active-sidebar-pill"
+                    transition={SPRING_NAV}
+                    className="absolute inset-0 rounded-xl bg-[#0099A8]/12"
+                    aria-hidden="true"
+                  >
+                    {expanded && (
+                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#0099A8]" />
+                    )}
+                  </m.span>
+                ) : (
+                  <span
+                    className="absolute inset-0 rounded-xl bg-[#0099A8]/12"
+                    aria-hidden="true"
+                  >
+                    {expanded && (
+                      <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#0099A8]" />
+                    )}
+                  </span>
+                ))}
               <Icon
-                className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#0099A8]' : 'text-slate-500'}`}
+                className={`relative z-10 w-5 h-5 shrink-0 ${
+                  isActive ? 'text-[#0099A8]' : 'text-slate-500'
+                }`}
                 aria-hidden="true"
               />
-              {expanded && <span className="text-sm truncate">{label}</span>}
+              {expanded && (
+                <span className="relative z-10 text-sm whitespace-nowrap truncate">{label}</span>
+              )}
             </button>
           );
         })}
@@ -454,11 +545,22 @@ export default function AppLayout({ children }) {
                     : 'bg-[#0099A8]/12 text-[#006F7A]'
                 }`}
               >
-                {isDark ? (
-                  <Sun className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Moon className="w-4 h-4" aria-hidden="true" />
-                )}
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.span
+                    key={isDark ? 'sun' : 'moon'}
+                    initial={{ opacity: 0, rotate: -30, scale: 0.7 }}
+                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                    exit={{ opacity: 0, rotate: 30, scale: 0.7 }}
+                    transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                    className="inline-flex"
+                  >
+                    {isDark ? (
+                      <Sun className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Moon className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </m.span>
+                </AnimatePresence>
               </span>
               <span className="text-xs font-bold text-slate-700 dark:text-slate-100 truncate">
                 {isDark ? 'Mode Gelap' : 'Mode Terang'}
@@ -471,10 +573,11 @@ export default function AppLayout({ children }) {
                 isDark ? 'bg-[#0099A8]' : 'bg-slate-300'
               }`}
             >
-              <span
-                className={`inline-block w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                  isDark ? 'translate-x-4' : 'translate-x-1'
-                }`}
+              <m.span
+                initial={false}
+                animate={{ x: isDark ? 16 : 4 }}
+                transition={SPRING_SNAPPY}
+                className="inline-block w-3.5 h-3.5 rounded-full bg-white shadow-xs"
               />
             </span>
           </button>
@@ -573,86 +676,21 @@ export default function AppLayout({ children }) {
       </a>
 
       {/* DESKTOP COLLAPSIBLE HOVER SIDEBAR (lg+) */}
-      <aside
-        onMouseEnter={() => setIsHovered(true)}
+      <div
+        ref={desktopSidebarRef}
+        className="no-print hidden lg:block"
         onMouseLeave={() => setIsHovered(false)}
         onFocus={handleSidebarFocus}
         onBlur={handleSidebarBlur}
-        aria-label="Navigasi samping Sekolah Binekas"
-        className={`no-print hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 bg-white border-r border-slate-200 transition-all duration-200 ease-out ${
-          isSidebarExpanded ? 'w-72 shadow-lg shadow-slate-200/50' : 'w-[76px]'
-        }`}
       >
-        <div className="grid grid-cols-5 h-1 shrink-0" aria-hidden="true">
-          <div className="bg-[#76BC21]" />
-          <div className="bg-[#F37021]" />
-          <div className="bg-[#E31E24]" />
-          <div className="bg-[#29ABE2]" />
-          <div className="bg-[#0099A8]" />
-        </div>
-
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute -right-2.5 top-20 w-5 h-8 rounded-full bg-white border border-slate-200 shadow-xs flex items-center justify-center transition-colors ${
-            isSidebarExpanded ? 'text-[#0099A8] border-[#0099A8]/35' : 'text-slate-400'
-          }`}
-        >
-          {isSidebarExpanded ? (
-            <ChevronLeft className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5" />
-          )}
-        </div>
-
-        <div
-          className={`h-16 border-b border-slate-200/80 flex items-center shrink-0 ${
-            isSidebarExpanded ? 'px-4 justify-between gap-2' : 'px-2 justify-center'
-          }`}
-        >
-          {isSidebarExpanded ? (
-            <>
-              <BinekasLogo size="sm" showTagline />
-              <button
-                type="button"
-                onClick={() => setIsPinned((prev) => !prev)}
-                aria-pressed={isPinned}
-                aria-label={isPinned ? 'Lepas sematan menu samping' : 'Sematkan menu samping'}
-                title={isPinned ? 'Lepas sematan sidebar' : 'Sematkan sidebar tetap terbuka'}
-                className={`p-2 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
-                  isPinned
-                    ? 'bg-[#0099A8]/12 border-[#0099A8]/30 text-[#006F7A]'
-                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {isPinned ? (
-                  <PinOff className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Pin className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-            </>
-          ) : (
-            <BinekasLogo compact size="md" />
-          )}
-        </div>
-
-        {renderNavItems({ expanded: isSidebarExpanded, isMobile: false })}
-        {renderSidebarFooter({ expanded: isSidebarExpanded, isMobile: false })}
-      </aside>
-
-      {/* MOBILE SLIDE-OVER DRAWER (< lg) */}
-      {mobileDrawerOpen && (
-        <div className="no-print lg:hidden fixed inset-0 z-50 flex">
-          <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] transition-opacity"
-            onClick={() => setMobileDrawerOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu navigasi Sekolah Binekas"
-            className="relative z-10 w-72 max-w-[85vw] h-full bg-white border-r border-slate-200 shadow-2xl flex flex-col"
+        <LayoutGroup id="sidebar-desktop">
+          <aside
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+            aria-label="Navigasi samping Sekolah Binekas"
+            className={`lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 bg-white border-r border-slate-200 transition-[width] duration-200 ease-out ${
+              isSidebarExpanded ? 'w-72 shadow-lg shadow-slate-200/50' : 'w-[76px]'
+            }`}
           >
             <div className="grid grid-cols-5 h-1 shrink-0" aria-hidden="true">
               <div className="bg-[#76BC21]" />
@@ -662,31 +700,103 @@ export default function AppLayout({ children }) {
               <div className="bg-[#0099A8]" />
             </div>
 
-            <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-              <BinekasLogo size="sm" showTagline />
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(false)}
-                aria-label="Tutup menu navigasi"
-                className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -right-2.5 top-20 w-5 h-8 rounded-full bg-white border border-slate-200 shadow-xs flex items-center justify-center transition-colors ${
+                isSidebarExpanded ? 'text-[#0099A8] border-[#0099A8]/35' : 'text-slate-400'
+              }`}
+            >
+              {isSidebarExpanded ? (
+                <ChevronLeft className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
             </div>
 
-            {renderNavItems({ expanded: true, isMobile: true })}
-            {renderSidebarFooter({ expanded: true, isMobile: true })}
-          </div>
+            <div
+              className={`h-16 border-b border-slate-200/80 flex items-center shrink-0 overflow-hidden ${
+                isSidebarExpanded ? 'px-4 justify-between gap-2' : 'px-2 justify-center'
+              }`}
+            >
+              {isSidebarExpanded ? (
+                <>
+                  <div className="min-w-0 overflow-hidden whitespace-nowrap">
+                    <BinekasLogo size="sm" showTagline />
+                  </div>
+                  <m.button
+                    type="button"
+                    data-motion-button="true"
+                    whileTap={buttonTap}
+                    onClick={() => setIsPinned((prev) => !prev)}
+                    aria-pressed={isPinned}
+                    aria-label={isPinned ? 'Lepas sematan menu samping' : 'Sematkan menu samping'}
+                    title={isPinned ? 'Lepas sematan sidebar' : 'Sematkan sidebar tetap terbuka'}
+                    className={`p-2 rounded-lg border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8] ${
+                      isPinned
+                        ? 'bg-[#0099A8]/12 border-[#0099A8]/30 text-[#006F7A]'
+                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    {isPinned ? (
+                      <PinOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Pin className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </m.button>
+                </>
+              ) : (
+                <BinekasLogo compact size="md" />
+              )}
+            </div>
+
+            {renderNavItems({ expanded: isSidebarExpanded, isMobile: false, useLayoutPill: true })}
+            {renderSidebarFooter({ expanded: isSidebarExpanded, isMobile: false })}
+          </aside>
+        </LayoutGroup>
+      </div>
+
+      {/* MOBILE SLIDE-OVER DRAWER (< lg) */}
+      <AnimatedDrawer
+        isOpen={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        side="left"
+        wrapperClassName="no-print lg:hidden z-50"
+        panelClassName="w-72 max-w-[85vw] h-full bg-white border-r border-slate-200 shadow-2xl flex flex-col"
+        ariaLabel="Menu navigasi Sekolah Binekas"
+      >
+        <div className="grid grid-cols-5 h-1 shrink-0" aria-hidden="true">
+          <div className="bg-[#76BC21]" />
+          <div className="bg-[#F37021]" />
+          <div className="bg-[#E31E24]" />
+          <div className="bg-[#29ABE2]" />
+          <div className="bg-[#0099A8]" />
         </div>
-      )}
+
+        <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+          <BinekasLogo size="sm" showTagline />
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(false)}
+            aria-label="Tutup menu navigasi"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <LayoutGroup id="sidebar-mobile">
+          {renderNavItems({ expanded: true, isMobile: true, useLayoutPill: true })}
+        </LayoutGroup>
+        {renderSidebarFooter({ expanded: true, isMobile: true })}
+      </AnimatedDrawer>
 
       {/* MAIN CONTENT WRAPPER */}
       <div
-        className={`flex-1 min-w-0 flex flex-col transition-all duration-200 ease-out print:pl-0 ${
-          isSidebarExpanded ? 'lg:pl-72' : 'lg:pl-[76px]'
+        className={`flex-1 min-w-0 flex flex-col print:pl-0 ${
+          isPinned ? 'lg:pl-72' : 'lg:pl-[76px]'
         }`}
       >
-        <header className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
+        <header className="no-print sticky top-0 z-20 bg-white border-b border-slate-200 shadow-2xs">
           <div className="min-h-[78px] py-3 px-4 sm:px-6 lg:px-8 max-w-[1440px] mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -708,13 +818,23 @@ export default function AppLayout({ children }) {
 
               <span className="hidden sm:block h-6 w-px bg-slate-200 shrink-0" aria-hidden="true" />
 
-              <div className="min-w-0">
-                <p className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate">
-                  {activeMeta.title}
-                </p>
-                <p className="hidden md:block text-xs text-slate-500 truncate">
-                  {activeMeta.subtitle}
-                </p>
+              <div className="min-w-0 overflow-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.div
+                    key={activeModule}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -3 }}
+                    transition={{ duration: 0.15, ease: EASE_SMOOTH }}
+                  >
+                    <p className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate">
+                      {activeMeta.title}
+                    </p>
+                    <p className="hidden md:block text-xs text-slate-500 truncate">
+                      {activeMeta.subtitle}
+                    </p>
+                  </m.div>
+                </AnimatePresence>
               </div>
             </div>
 
@@ -737,15 +857,18 @@ export default function AppLayout({ children }) {
                     ))}
                   </select>
                   {canManageAcademicYear && (
-                    <button
+                    <m.button
                       type="button"
+                      data-motion-button="true"
+                      whileHover={buttonHover}
+                      whileTap={buttonTap}
                       onClick={() => setAddTaOpen(true)}
                       title="Tambah Tahun Ajaran & Semester Baru"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#0099A8]/35 bg-[#0099A8]/10 hover:bg-[#0099A8]/20 text-[11px] font-bold text-[#006F7A] transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#0099A8]/35 bg-[#0099A8]/10 hover:bg-[#0099A8]/20 text-[11px] font-bold text-[#006F7A] transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span className="hidden lg:inline">Tambah TA</span>
-                    </button>
+                    </m.button>
                   )}
                 </div>
               ) : activeAcademicYear ? (
@@ -781,11 +904,22 @@ export default function AppLayout({ children }) {
                 aria-label={isDark ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'}
                 className="md:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-amber-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0099A8]"
               >
-                {isDark ? (
-                  <Sun className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Moon className="w-4 h-4" aria-hidden="true" />
-                )}
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.span
+                    key={isDark ? 'sun' : 'moon'}
+                    initial={{ opacity: 0, rotate: -30, scale: 0.7 }}
+                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                    exit={{ opacity: 0, rotate: 30, scale: 0.7 }}
+                    transition={{ duration: 0.16, ease: EASE_SMOOTH }}
+                    className="inline-flex"
+                  >
+                    {isDark ? (
+                      <Sun className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Moon className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </m.span>
+                </AnimatePresence>
               </button>
             </div>
           </div>
@@ -801,14 +935,13 @@ export default function AppLayout({ children }) {
 
       <MobileBottomNav />
 
-      {addTaOpen && canManageAcademicYear && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-ta-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]"
-        >
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+      <AnimatedModal
+        isOpen={addTaOpen && canManageAcademicYear}
+        onClose={() => setAddTaOpen(false)}
+        disableClose={taSaving}
+        ariaLabelledBy="add-ta-modal-title"
+        panelClassName="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden"
+      >
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 id="add-ta-modal-title" className="font-display text-base font-extrabold text-[#1E293B]">
@@ -820,6 +953,7 @@ export default function AppLayout({ children }) {
               </div>
               <button
                 type="button"
+                disabled={taSaving}
                 onClick={() => setAddTaOpen(false)}
                 className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
                 aria-label="Tutup modal"
@@ -904,6 +1038,7 @@ export default function AppLayout({ children }) {
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
+                  disabled={taSaving}
                   onClick={() => setAddTaOpen(false)}
                   className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
                 >
@@ -919,9 +1054,7 @@ export default function AppLayout({ children }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AnimatedModal>
     </div>
   );
 }
